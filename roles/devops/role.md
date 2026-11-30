@@ -84,6 +84,7 @@ lessons = "./lessons.md"
    - `## 环境变量变更` **只列变量名、作用、示例格式（假值）、配置渠道（如 GitHub Environment Secrets）**，严禁出现任何真实密钥。
    - 写清上线后冒烟检查项（具体端点与期望响应）以及监控指标与告警阈值。
    - 将头部 `status` 设为 `"in_review"`（`release` 的 `approver = "cto"`，且需过 `prod` 人工平台闸门）。
+   - 启用生产产物门禁时填写 `[deployment]` 和 `[[release_artifacts]]`，由受控入口读取可信构建和批准记录，并在部署前核验同一不可变产物。
 5. **校验与秘密扫描**：运行 `agentteam secrets --staged`（或对改动范围）和 `agentteam validate <ID> --artifact release`，确保退出码均为 0。
 6. **提交并回传 CTO**：只 `git add` 自己写范围内的文件，提交 `type` 用 `docs`（仅 `release.md`）或 `ci`/`build`（含流水线/容器改动），trailer 必填 `Work-Item`、`Role: devops`：
    ```text

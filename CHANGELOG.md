@@ -5,6 +5,11 @@
 - **MINOR**：向后兼容的新增能力（新角色、新工作流、新检查项、新 CLI 命令）。
 - **PATCH**：措辞优化、经验条目（`lessons.md`）、校准样例、bug 修复。
 
+## [0.2.0] - Unreleased
+
+### Added
+- 新增可接入受控执行入口的 `verify-merge` 和 `verify-release`，分别核对实际合并候选和获批部署产物。项目可独立启用，GitHub 接入可选。
+
 ## [0.1.5] - 2026-11-30
 
 ### Changed

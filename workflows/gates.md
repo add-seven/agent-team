@@ -42,10 +42,10 @@
 适用于：`merge`、`prod`。
 - **核心原则**：Agent **绝对不能**代办合并 PR 或触发生产部署，也不能持有生产/云凭证。这两道闸门依靠代码托管平台的分支保护（禁止直接 push `main`、要求 PR Approve + CI 全绿）与 CI 环境审批（Protected Environment）实现物理级强制。
 - **`merge` 闸门流程**：
-  1. 三方验证（`review`、`test-report`、适用时的 `security`）全部 `approved` 且无未关闭的 `blocker`/`major` 后，CTO 推进状态至 `merge_gate`。
-  2. CTO 推送工作分支、创建 PR，运行 `agentteam gate request <ID> merge`，把 PR 链接与一页摘要呈交人类。
+  1. 三方验证（`review`、`test-report`、适用时的 `security`）全部 `approved` 且无未关闭的 `blocker`/`major` 后，CTO 核对进入 `merge_gate` 的条件。启用候选门禁的项目在合并后登记状态迁移。
+  2. CTO 将候选交给受控入口。使用远端且已授权时，CTO 推送工作分支、创建 PR。CTO 提交审批摘要给人，启用候选门禁时审批摘要和状态登记不修改冻结的候选。
   3. 人类在 GitHub/GitLab 平台上亲自审查、点击 Approve 并以 `--no-ff` 合并 PR。
-  4. 人类告知已合并（或 CTO 核实远端已合并）后，CTO 记录：
+  4. CTO 核实合并结果后，完成工作项的状态迁移和 `gate request`（如尚未创建记录），再登记平台决定：
      ```bash
      agentteam gate record <ID> merge \
        --decision approved \
@@ -58,6 +58,25 @@
   3. 上线后验证通过，CTO 执行 `agentteam gate record <ID> prod --decision approved --approver "platform:<人名>" --quote "已在 CI 平台批准生产部署 Run #<编号>"`。
 
 ---
+
+## 2.3 执行门禁：候选合并与生产产物
+
+项目通过 `team.toml [execution_gates]` 分别声明受控的 `merge_targets` 和 `production_targets`。现有 `gate request` 和 `gate record` 继续记录人工决定。受保护的执行入口在实际变更前调用下列只读检查，任何非零退出都必须终止操作。只有配置了无法由普通候选绕过的执行入口并实测阻断，项目才算启用对应门禁。
+
+### 合并候选
+
+1. CTO 在 `status.md` 顶层填写 `merge_scope`，将候选更新到目标分支当前基线并冻结受审提交。多工作项 PR 逐一登记，完整差异须落在各工作项范围的并集内。`status.md`、适用的报告及其引用日志由门禁按固定位置校验，其他文件（包括工作项目录内的其他材料）须明列在范围内。
+2. Reviewer、QA 和适用的 Security 在现有报告 TOML 头部写入同一 `[candidate]`，包括 `repository`、`target`、`base` 和 `commit`。报告应为 `approved`。测试和安全报告的成功证据日志使用该报告角色的工作项 `evidence/<role>/*.log` 目录。受审提交之后仅允许补写这些报告和其引用的普通、非可执行日志。构建、测试和部署不得以这些证据文件作为输入。状态进度可以在独立工作区先检查，`status.md` 的迁移记录在合并后与平台结果一并登记，避免改动已冻结候选。
+3. 人工批准的对象是最终请求及其完整范围。执行入口从平台或受控 Git 服务取得当前基线、请求头及拟合并结果，在拟合并结果的干净隔离检出上运行 `verify-merge`。只有平台批准有效且检查通过才合并，合并入口还必须防止基线在检查后变动。纯本地受控 Git 服务可以对已经验证的结果使用带预期旧值的原子引用更新，并将目标分支写权限限制给该入口。GitHub 可以将该检查设置为必需检查，要求分支基于最新目标分支并保留人工批准。启用合并队列时也要在 `merge_group` 核验实际结果，首版只接受一个已复核的 PR 头。使用 squash 或 rebase 改写候选的入口需先提供可验证的等效绑定。
+4. 目标基线、范围或代码变化时，更新冻结候选并重新取得对应验证。合并后记录平台结果并推进工作项。平台仅允许来自受保护来源的校验器和配置发布通过结果，候选分支不能控制该过程。
+
+### 生产产物
+
+1. DevOps 在 `release.md` 记录 `[deployment]` 的仓库、已构建源提交、构建运行 ID、版本和目标（包含环境及服务），以及每件 `[[release_artifacts]]` 的名称和摘要。发布单须以 `approved` 状态提交到受保护的发布历史。
+2. 生产入口先生成不可变的待部署清单，展示给有权审批的人。审批系统在批准之后生成与本次部署运行绑定的记录。可信构建系统提供构建回执，生产入口直接计算文件摘要或从可信产物解析器取得即将部署的 OCI 摘要。回执和策略由执行入口持有，存放在候选工作区之外。
+3. 部署入口在授予部署权限的受控步骤内执行 `verify-release`，然后在同一受控步骤使用获批的不可变对象部署。禁止用可变标签或在验证后重新解析文件或镜像。每个部署运行使用唯一运行 ID，重试和回滚重新取得与运行、目标和产物匹配的批准。上线验证通过后记录平台结果并推进工作项。
+
+两道门禁可独立启用。CLI 所需的参数和回执格式见 [CLI 手册](../scripts/CLI.md#verify-merge--verify-release)。本地合成仓库和隔离部署环境可验收校验与阻断行为。GitHub 接入与推送为可选，真实平台必须单独实测其保护设置。
 
 ## 3. `gates/<gate>.md` 一页摘要写法
 

@@ -6,6 +6,13 @@ status = "draft"               # draft | in_review | approved | changes_requeste
 round = 1
 inputs = []
 
+# 启用候选合并门禁时填写完整 Git 提交 ID：
+# [candidate]
+# repository = ""
+# target = ""
+# base = ""
+# commit = ""
+
 # 缺陷项（编号 D-1、D-2… 跨轮次递增不复用；只有 qa 可将 fixed 改为 verified）：
 # [[findings]]
 # id = "D-1"

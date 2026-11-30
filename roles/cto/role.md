@@ -93,7 +93,7 @@ lessons = "./lessons.md"
 1. 到达需要人工审批的节点，执行 `agentteam gate request <ID> <gate>` 生成或更新 `gates/<gate>.md` 并获取一页摘要。
 2. 将一页摘要发给人：
    - **chat 闸门**（`prd` / `adr` / `ui` / `bootstrap` / `onboarding`）：明确请人在对话中回复"批准/驳回 + 理由"。收到明确回复后运行 `agentteam gate record`，再运行 `agentteam check <ID>` 和 `agentteam transition`。
-   - **platform 闸门**（`merge` / `prod`）：由我推送分支（`AGENT_TEAM_ROLE=cto git push ...`）并创建 PR 或准备发布单，明确请人在代码托管平台/CI 亲自批准；人确认完成后以 `--approver "platform:<人名>"` 记录。
+   - **platform 闸门**（`merge` / `prod`）：将候选或发布单交给项目的受控入口，明确请人在入口亲自批准。使用远端且已获授权时推送分支及创建 PR。启用执行门禁的项目按 `workflows/gates.md` §2.3 校验和冻结证据，核对执行结果后以 `--approver "platform:<人名>"` 记录。
 3. 闸门通过后提交闸门记录与状态变更：type 用 `chore`，scope 用 `<ID>`，trailer 包含 `Work-Item: <ID>`、`Role: cto`、`Approved-By: <人名>`。
 
 ### 6. 并行验证与冲突裁决

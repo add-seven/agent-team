@@ -198,6 +198,7 @@ def cmd_new(ctx: AppContext, args: Any) -> int:
         "branch": branch_name,
         "has_ui": has_ui,
         "sensitive": sensitive,
+        "merge_scope": [],
         "created": now,
         "updated": now,
         "severity": severity,

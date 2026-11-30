@@ -13,6 +13,7 @@ if str(_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_DIR))
 
 from lib.context import AppContext, UsageError, resolve_repo_root
+from lib.execution_gates import cmd_verify_merge, cmd_verify_release
 from lib.git_utils import GitError
 from lib.project_cmd import cmd_adr_index, cmd_board, cmd_doctor, cmd_init, cmd_ledger, cmd_upgrade
 from lib.security_cmd import cmd_commit_msg, cmd_guard, cmd_scope, cmd_secrets
@@ -180,6 +181,27 @@ def build_parser() -> argparse.ArgumentParser:
     _add_common_flags(p_grd)
     p_grd.add_argument("--range", required=True, help="提交范围，如 origin/main..HEAD")
     p_grd.set_defaults(func=cmd_guard)
+
+    p_merge = sub.add_parser("verify-merge", help="校验实际拟合并候选与审查证据")
+    _add_common_flags(p_merge)
+    p_merge.add_argument("--policy", type=Path, required=True, help="可信项目 team.toml 的独立副本")
+    for flag in ("target", "target-ref", "base", "head", "reviewed", "result"):
+        p_merge.add_argument(f"--{flag}", required=True)
+    p_merge.add_argument("--work-item", action="append", required=True, help="每个工作项单独传一次")
+    p_merge.set_defaults(func=cmd_verify_merge)
+
+    p_release = sub.add_parser("verify-release", help="校验实际生产部署对象与可信审批")
+    _add_common_flags(p_release)
+    p_release.add_argument("--policy", type=Path, required=True, help="可信项目 team.toml 的独立副本")
+    for flag in ("work-item", "record-commit", "target", "version", "deployment-id"):
+        p_release.add_argument(f"--{flag}", required=True)
+    for flag in ("build-receipt", "approval-receipt"):
+        p_release.add_argument(f"--{flag}", type=Path, required=True)
+    p_actual = p_release.add_mutually_exclusive_group(required=True)
+    p_actual.add_argument("--actual-artifacts", type=Path, help="可信产物解析器生成的摘要 JSON")
+    p_actual.add_argument("--artifact-file", nargs=2, action="append", metavar=("NAME", "PATH"),
+                          help="读取实际待部署文件并计算摘要，可重复传入")
+    p_release.set_defaults(func=cmd_verify_release)
 
     # board
     p_brd = sub.add_parser("board", help="汇总工作项看板")

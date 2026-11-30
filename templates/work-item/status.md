@@ -10,6 +10,7 @@ holder = "cto"                 # 当前持球角色 ID，关闭时为 "none"
 branch = ""
 has_ui = false                 # 是否涉及界面（决定 ui-spec 与 ui 闸门是否适用）
 sensitive = false              # 是否命中敏感路径（true 时安全强制介入且至少 M 级）
+merge_scope = []                # 启用候选合并门禁时填写，例如 ["src/**", "tests/**"]
 created = ""                   # ISO 8601，由 agentteam new 写入
 updated = ""                   # ISO 8601，由 agentteam transition 更新
 severity = ""                  # 仅 bug：S1 | S2 | S3 | S4

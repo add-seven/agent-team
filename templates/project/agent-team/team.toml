@@ -85,6 +85,13 @@ S = ["merge"]
 M = ["prd", "ui", "merge"]
 L = ["prd", "adr", "ui", "merge", "prod"]
 
+[execution_gates]
+# 受控执行入口启用后，将可信配置副本传给 verify-merge / verify-release。
+repository = ""          # 项目稳定标识，例如 "team/repository"
+merge_targets = []       # 例如 ["main", "develop"]
+production_targets = []  # 例如 ["production/backend"]
+release_source_ref = ""  # 例如 "refs/heads/main" 或 "refs/remotes/origin/main"
+
 [tiering]
 s_max_files = 3                # S 级最多改动文件数（参考值，CTO 定级时使用）
 

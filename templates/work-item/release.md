@@ -6,6 +6,18 @@ status = "draft"               # draft | in_review | approved | changes_requeste
 round = 1
 inputs = []
 
+# 启用生产产物门禁时填写：
+# [deployment]
+# repository = ""
+# source = ""      # 受保护历史中的完整 Git 提交 ID
+# build_id = ""    # 可信构建运行 ID
+# version = ""
+# target = ""      # 包含环境与服务或其他部署目标标识
+#
+# [[release_artifacts]]
+# name = ""
+# digest = ""      # sha256:<64 位小写十六进制>
+
 # 预发演练与回滚验证证据（禁止包含任何生产凭证明文）：
 # [[evidence]]
 # cmd = "docker compose up -d --wait"

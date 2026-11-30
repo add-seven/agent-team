@@ -133,6 +133,37 @@ agentteam guard --range BASE..HEAD
 ```
 CI 用：对范围内每个非 merge 提交执行 commit-msg 规则（含该提交改动文件的角色范围检查）；对整个范围执行 secrets；对范围内改动过的工作项执行 validate。汇总后退出。
 
+### verify-merge / verify-release
+
+两条命令为只读执行检查，支持 `--json`。通过时退出 0，拒绝时退出非零。项目可分别配置 `[execution_gates]` 中的 `merge_targets` 和 `production_targets`。从受保护来源启动 CLI，执行入口将可信 `team.toml` 的副本作为 `--policy` 传入，副本须位于候选工作区之外。
+
+```bash
+agentteam --repo "$candidate_checkout" verify-merge \
+  --policy "$trusted_team_toml" --work-item REQ-0001 \
+  --target main --target-ref refs/remotes/origin/main \
+  --base "$base_sha" --head "$request_head_sha" \
+  --reviewed "$reviewed_sha" --result "$result_sha"
+```
+
+- `--target-ref` 接受对应的本地分支或远端跟踪引用，解析值必须等于 `--base`。执行入口须先确认引用是平台当前值，并在写入时由平台保护规则或预期旧值校验防止并发变化。
+- `--result` 必须是干净检出的完整提交 ID。它可以是包含当前基线的请求头，也可以是以当前基线和请求头为父提交且树相同的拟合并提交。受审提交必须在请求头历史内，并包含当前基线。
+- `--work-item` 可重复。所有工作项都须提供 `status.md` 中的 `merge_scope`、绑定候选的独立报告，以及适用的安全证据。工作项范围采用仓库相对 glob。非零退出时由受控合并入口终止操作，人工批准仍由该入口校验。
+
+```bash
+agentteam --repo "$release_checkout" verify-release \
+  --policy "$trusted_team_toml" --work-item REQ-0001 \
+  --record-commit "$release_record_sha" --version "1.2.0" \
+  --target "production/backend" --deployment-id "$run_id" \
+  --build-receipt "$trusted_build_receipt" --approval-receipt "$trusted_approval_receipt" \
+  --artifact-file backend "$immutable_bundle"
+```
+
+- `--record-commit` 是可信发布历史中的发布单版本，检出的 `release.md` 必须与该提交逐字节一致。`release_source_ref` 指向受保护历史，构建源提交必须在发布记录提交的历史内。
+- 构建回执 JSON 须包含 `repository`、`source`、`build_id` 和 `artifacts`。`artifacts` 是产物名到 `sha256:<64位小写十六进制>` 的对象。审批回执包含构建回执的字段，并补充 `version`、`target`、`deployment_id`、`work_item`、`record_commit`、`release_blob`（发布单的 Git blob ID）和 `decision: "approved"`。审批由控制器对接可信平台后生成，项目提交中的同名 JSON 无法作为回执。
+- 可重复传入 `--artifact-file NAME PATH`，CLI 直接计算文件摘要。也可以使用 `--actual-artifacts PATH`，传入可信解析器对实际不可变对象生成的摘要 JSON。记录需在工作区外。通过后，部署步骤消费同一份不可变文件或镜像摘要，禁止重新选择产物。
+
+已有项目可先升级项目 kit，再按 [执行门禁](../workflows/gates.md#23-执行门禁候选合并与生产产物) 配置受控入口。未配置的目标调用校验命令会失败。普通本地工作流程仍可使用现有的 `validate`、`guard` 和状态机。GitHub 工作流是可选接入方式。
+
 ### board
 ```
 agentteam board [--write] [--json]

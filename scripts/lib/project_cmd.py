@@ -18,6 +18,7 @@ from .context import (
     now_iso,
     parse_iso,
 )
+from .execution_gates import execution_gate_config
 from .git_utils import (
     get_config,
     git_show_file,
@@ -330,6 +331,10 @@ def cmd_doctor(ctx: AppContext, args: Any) -> int:
                         mv = mcfg.get(mk)
                         if mv and mv not in defined_models:
                             t_errs.append(f"role_models.{mrole}.{mk} 引用了未定义的模型别名: {mv}")
+            try:
+                execution_gate_config(team_data)
+            except UsageError as exc:
+                t_errs.append(str(exc))
             if t_errs:
                 results.append(CheckResult("fail", "team.toml 字段", "; ".join(t_errs)))
             else:
