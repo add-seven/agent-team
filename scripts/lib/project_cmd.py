@@ -300,9 +300,24 @@ def cmd_doctor(ctx: AppContext, args: Any) -> int:
                     t_errs.append(f"role_skills 包含未知角色: {srole}")
                 elif isinstance(slist, list):
                     for sitem in slist:
-                        if isinstance(sitem, str) and sitem.startswith("methods/"):
+                        if not isinstance(sitem, str):
+                            continue
+                        if sitem.startswith("methods/"):
                             if not (ctx.kit_root / sitem).is_file():
                                 t_errs.append(f"role_skills.{srole} 引用的方法论文件不存在: {sitem}")
+                        elif sitem.startswith("docs/memory/skills/"):
+                            sp = ctx.repo_root / sitem
+                            if not sp.is_file():
+                                t_errs.append(f"role_skills.{srole} 引用的项目技能不存在: {sitem}")
+                            else:
+                                try:
+                                    shdr, _ = parse_front_matter(sp.read_text(encoding="utf-8"))
+                                    if shdr.get("status") != "active":
+                                        t_errs.append(f"role_skills.{srole} 引用了未激活技能 ({shdr.get('status')}): {sitem}")
+                                    if shdr.get("owner_role") and shdr.get("owner_role") != srole:
+                                        t_errs.append(f"role_skills.{srole} 引用了其他角色的技能 (owner={shdr.get('owner_role')}): {sitem}")
+                                except FrontMatterError as exc:
+                                    t_errs.append(f"role_skills.{srole} 技能头部解析失败 ({sitem}): {exc}")
             if t_errs:
                 results.append(CheckResult("fail", "team.toml 字段", "; ".join(t_errs)))
             else:

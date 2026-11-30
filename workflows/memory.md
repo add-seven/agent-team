@@ -88,3 +88,41 @@ flowchart LR
 4. **判定与调优**：
    - **健康标准**：每角色专属发现率 ≥ 50%，且三方均命中了各自核心关注域的预设问题（`reviewer` 抓可维护性与逻辑边界、`security` 抓越权/注入/泄露、`qa` 抓 AC 状态与用户路径）。
    - **退化信号**：若三方重合率 > 40%，或 `security` 在挑代码命名、`reviewer` 漏掉设计偏离、`qa` 出现代码级术语（说明隔离失效），必须立即修订对应角色的 `role.md`（强化使命与张力）与 `checklists/`，并重新跑区分度测试直至达标。
+
+---
+
+## 6. 角色自固化技能（Role Skills）
+
+除了单条教训（`lessons.md`）与判定线（`standards.md`），每个角色还可以将自己在真实项目中反复使用的**多步骤可执行做法**固化为专属技能。
+
+### 6.1 与 `lessons.md` / `standards.md` 的边界
+
+| 载体 | 放什么 | 形态 |
+|---|---|---|
+| `lessons.md` / `docs/memory/roles/<role>.md` | 单条防错提醒（“别忘检查 X”） | 1–2 句话 |
+| `standards.md` | 质量判定线、分级标准、正反判例 | 规则 + 表格 |
+| **角色技能**（`skills/<slug>.md`） | 完整可复用 SOP / 技法（触发条件 + 步骤 + 验证点） | 独立文档 |
+
+### 6.2 两层存放
+
+- **项目级**：`<project>/docs/memory/skills/<role>/<slug>.md`（强绑定本项目技术栈、目录习惯或业务领域）。
+- **框架级**：`<framework>/roles/<role>/skills/<slug>.md`（跨项目通用；由项目级提升而来，随框架发版）。
+
+### 6.3 固化与审批流程（防止把坏习惯固化成规则）
+
+1. **触发条件**：同一类多步骤操作在 ≥2 个工作项中重复出现，或一次复杂排错/交付后形成明确可复用流程。
+2. **角色起草（`draft`）**：角色在自己名下目录 `docs/memory/skills/<role>/<slug>.md` 按模板 `templates/work-item/role-skill.md` 起草，头部保持 `status = "draft"`，并在回传 `summary` 或制品 `遗留事项` 中告知 CTO。
+   - 写权限已在 `role-scopes.toml` `[common]` 中放开 `docs/memory/skills/{role}/**`；角色只能写自己的子目录，不能改其他角色的技能。
+   - **`draft` 状态绝不会被派单加载**。
+3. **CTO 核对 + 人工确认（`draft` → `active`）**：在工作项关闭复盘（或定期评审）时，CTO 核查 3 点：
+   - 是否确有复用证据（`source_work_items`）；
+   - 是否与 `agent-team` 契约、写权限范围、Git 规范或人工闸门冲突；
+   - 是否和已有技能重复、内容是否精炼。
+   经人确认后，由 CTO 将头部改为 `status = "active"`、填写 `approved_by`，并把路径加入 `.agent-team/team.toml` 的 `[role_skills].<role>`。
+4. **验证生效**：运行 `agentteam doctor`，确认 `[role_skills]` 中引用的技能文件存在、`status = "active"` 且 `owner_role` 与挂载角色一致。
+5. **跨项目提升**：若某项目级技能在多个项目都适用，经人确认后提升到框架 `<framework>/roles/<role>/skills/<slug>.md`，将 `scope` 改为 `framework`，跑基准回归后发框架版本。
+
+### 6.4 容量上限与淘汰
+
+- 每角色项目级技能 **≤15 个**，框架级技能 **≤10 个**；单次派单给角色的常挂技能建议 **≤4 个**（其余按触发条件在派单时按需挂载）。
+- 技术栈变更或连续多个周期未触发的技能，由 CTO 改为 `status = "deprecated"` 并从 `team.toml [role_skills]` 移除。

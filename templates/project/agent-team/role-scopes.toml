@@ -6,6 +6,7 @@
 write = [
   "docs/work/*/evidence/{role}/**",
   "docs/work/*/handoff/*--{role}.md",
+  "docs/memory/skills/{role}/**",
 ]
 
 [scopes.cto]

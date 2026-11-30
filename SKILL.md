@@ -49,7 +49,7 @@ python3 .agent-team/kit/scripts/agentteam.py <命令> ...
 
 每次派单 = 启动一个**上下文隔离**的子 Agent，提示词由三部分组成：
 
-1. **角色本体**：`<FW>/roles/<role>/role.md` 全文 + `standards.md` 全文 + 项目覆盖 `<repo>/.agent-team/overrides/<role>.md`（若存在）+ 项目级经验 `<repo>/docs/memory/roles/<role>.md`（若存在）+ 本角色在 `team.toml [role_skills]` 中挂载的方法论协议（如 `<KIT>/methods/grill-me.md`、`<KIT>/methods/tdd.md`）
+1. **角色本体**：`<FW>/roles/<role>/role.md` 全文 + `standards.md` 全文 + 项目覆盖 `<repo>/.agent-team/overrides/<role>.md`（若存在）+ 项目级经验 `<repo>/docs/memory/roles/<role>.md`（若存在）+ 本角色在 `team.toml [role_skills]` 中挂载的已激活技能/方法论（如 `<KIT>/methods/*.md`、`<repo>/docs/memory/skills/<role>/*.md`、`roles/<role>/skills/*.md`）
 2. **派单单**：按 `<KIT>/templates/handoff/dispatch.md` 填写——工作项、模式（new / rework）、轮次、输入制品（带 `agentteam hash` 得到的版本）、输出、写范围、完成判据、预算、禁看内容、需要的检查清单、`allowed_skills`（取自 `team.toml [role_skills][role]`）
 3. **固定尾注**：
    - 只读派单列出的输入，不读禁看内容（contracts.toml `forbidden`）
@@ -86,7 +86,7 @@ python3 .agent-team/kit/scripts/agentteam.py <命令> ...
 1. `verifying → merge_gate`：脚本会检查审查/QA/安全均 approved、无未关闭的 blocker/major、deferred 都已链接 BUG/DEBT
 2. 推送分支并创建 PR（只有你可以推送；推送前设置 `AGENT_TEAM_ROLE=cto`），请人在平台批准合并
 3. M/L 级：派 DevOps 写 `release.md`；若当前级别在 `team.toml [gates]` 中启用了 `prod`（默认 L 级），过 prod 闸门（platform）
-4. 关闭前：`agentteam ledger <ID> --write`，补写复盘；把新 ADR、新坑、角色经验提升到 `docs/memory/`（`workflows/memory.md`）
+4. 关闭前：`agentteam ledger <ID> --write`，补写复盘；把新 ADR、新坑、角色经验提升到 `docs/memory/`，并审核本工作项产生的角色技能草案（`docs/memory/skills/<role>/*.md`，经人确认后激活并登记到 `team.toml [role_skills]`，详见 `workflows/memory.md`）
 5. `agentteam transition <ID> closed ...`，`agentteam board --write`
 
 ## 8. 会话收尾（每次都做）

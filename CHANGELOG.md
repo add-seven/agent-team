@@ -5,6 +5,14 @@
 - **MINOR**：向后兼容的新增能力（新角色、新工作流、新检查项、新 CLI 命令）。
 - **PATCH**：措辞优化、经验条目（`lessons.md`）、校准样例、bug 修复。
 
+## [0.1.2] - 2026-11-30
+
+### Added
+- 角色自固化技能机制：各角色可将可复用多步骤工作起草为 `docs/memory/skills/<role>/<slug>.md`（`draft`），经 CTO 核对且人确认后激活（`active`）并挂载到 `team.toml [role_skills]`，跨项目通用项可提升至框架 `roles/<role>/skills/`。
+- 新增技能模板 `templates/work-item/role-skill.md`、项目记忆目录说明 `templates/project/memory/skills/README.md`，并在 `role-scopes.toml` `[common]` 放开各角色对自身技能目录 `docs/memory/skills/{role}/**` 的写权限。
+- `workflows/memory.md` 新增 §6 角色自固化技能规范；`SKILL.md` 派单与关闭流程同步接入。
+- `agentteam doctor` 新增校验 `team.toml [role_skills]` 中项目技能的存在性、`status = "active"` 与 `owner_role` 一致性（自动拦截未审核的 `draft` 或跨角色挂载）。
+
 ## [0.1.1] - 2026-11-30
 
 ### Added
