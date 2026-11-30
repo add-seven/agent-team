@@ -10,6 +10,7 @@ done_when = []                 # 完成判据清单（逐条可验证）
 budget_tokens = 200000         # 本次派单 token 预算上限
 forbidden = []                 # 禁止阅读或禁止执行的内容（取自 workflows/contracts.toml）
 role_file = ""                 # 角色卡路径，如 "roles/dev/role.md"
+model = ""                     # 本次派单建议模型（取自 team.toml [role_models] 与 [models]）
 checklists = []                # 必须执行的自检/检查清单路径
 allowed_skills = []            # 允许加载的方法论协议（如 "methods/tdd.md"）或外部 Skill 白名单（来自 team.toml [role_skills]）
 +++

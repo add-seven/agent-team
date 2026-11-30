@@ -318,6 +318,15 @@ def cmd_doctor(ctx: AppContext, args: Any) -> int:
                                         t_errs.append(f"role_skills.{srole} 引用了其他角色的技能 (owner={shdr.get('owner_role')}): {sitem}")
                                 except FrontMatterError as exc:
                                     t_errs.append(f"role_skills.{srole} 技能头部解析失败 ({sitem}): {exc}")
+            defined_models = set(team_data.get("models", {}).keys())
+            for mrole, mcfg in team_data.get("role_models", {}).items():
+                if mrole not in valid_roles:
+                    t_errs.append(f"role_models 包含未知角色: {mrole}")
+                elif isinstance(mcfg, dict) and defined_models:
+                    for mk in ("primary", "s_tier", "fallback"):
+                        mv = mcfg.get(mk)
+                        if mv and mv not in defined_models:
+                            t_errs.append(f"role_models.{mrole}.{mk} 引用了未定义的模型别名: {mv}")
             if t_errs:
                 results.append(CheckResult("fail", "team.toml 字段", "; ".join(t_errs)))
             else:

@@ -50,7 +50,7 @@ python3 .agent-team/kit/scripts/agentteam.py <命令> ...
 每次派单 = 启动一个**上下文隔离**的子 Agent，提示词由三部分组成：
 
 1. **角色本体**：`<FW>/roles/<role>/role.md` 全文 + `standards.md` 全文 + 项目覆盖 `<repo>/.agent-team/overrides/<role>.md`（若存在）+ 项目级经验 `<repo>/docs/memory/roles/<role>.md`（若存在）+ 本角色在 `team.toml [role_skills]` 中挂载的已激活技能/方法论（如 `<KIT>/methods/*.md`、`<repo>/docs/memory/skills/<role>/*.md`、`roles/<role>/skills/*.md`）
-2. **派单单**：按 `<KIT>/templates/handoff/dispatch.md` 填写——工作项、模式（new / rework）、轮次、输入制品（带 `agentteam hash` 得到的版本）、输出、写范围、完成判据、预算、禁看内容、需要的检查清单、`allowed_skills`（取自 `team.toml [role_skills][role]`）
+2. **派单单**：按 `<KIT>/templates/handoff/dispatch.md` 填写——工作项、模式（new / rework）、轮次、输入制品（带 `agentteam hash` 得到的版本）、输出、写范围、完成判据、预算、禁看内容、需要的检查清单、`allowed_skills`（取自 `team.toml [role_skills][role]`）、`model`（取自 `team.toml [role_models][role]`，S 级优先取 `s_tier`，限流时降级到 `fallback`；若该模型在另一宿主，如 Gemini Pro/Penpot 与 Codex 分离，则提示人在对应宿主打开同一仓库执行本派单）
 3. **固定尾注**：
    - 只读派单列出的输入，不读禁看内容（contracts.toml `forbidden`）
    - 用 `agentteam scaffold` 创建制品；完成后 `agentteam validate <ID>`

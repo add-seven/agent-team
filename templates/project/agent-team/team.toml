@@ -47,6 +47,25 @@ sensitive = [
 [roles]
 enabled = ["cto", "pm", "architect", "ui", "dev", "reviewer", "qa", "security", "devops"]
 
+[models]
+# 逻辑档位别名 → 你宿主（Codex / Antigravity 等）里实际可选的模型名；模型升级时只需改这里
+gpt-pro = "gpt-5-codex (high)"
+gpt-fast = "gpt-5-mini (medium)"
+gemini-pro = "gemini-pro"
+gemini-fast = "gemini-flash"
+
+[role_models]
+# 每个角色的首选模型别名与降级/兜底别名；可选 s_tier 指定 S 级变更使用的模型以节省额度
+cto = { primary = "gpt-pro", fallback = "gpt-fast" }
+pm = { primary = "gpt-fast", fallback = "gpt-pro" }
+architect = { primary = "gpt-pro", fallback = "gemini-pro" }
+ui = { primary = "gemini-pro", fallback = "gemini-fast" }
+dev = { primary = "gpt-pro", s_tier = "gpt-fast", fallback = "gpt-fast" }
+reviewer = { primary = "gemini-pro", s_tier = "gpt-pro", fallback = "gpt-pro" }
+qa = { primary = "gpt-pro", fallback = "gpt-fast" }
+security = { primary = "gpt-pro", fallback = "gemini-pro" }
+devops = { primary = "gpt-fast", fallback = "gpt-pro" }
+
 [role_skills]
 # 按角色白名单挂载方法论协议（相对 .agent-team/kit/ 的 methods/*.md）或宿主已安装的外部 Skill 名。
 # 优先级：外部/方法论 Skill 只指导思考与动手技法；目录、制品、Git、状态、写范围一律以 agent-team 契约为准。

@@ -5,6 +5,13 @@
 - **MINOR**：向后兼容的新增能力（新角色、新工作流、新检查项、新 CLI 命令）。
 - **PATCH**：措辞优化、经验条目（`lessons.md`）、校准样例、bug 修复。
 
+## [0.1.3] - 2026-11-30
+
+### Added
+- 模型分层与分角色路由配置：`team.toml` 新增 `[models]`（逻辑档位别名映射）与 `[role_models]`（支持 `primary`、`s_tier`、`fallback`），默认配置为 GPT Pro / GPT Fast + Gemini Pro / Gemini Fast 零额外成本异模型组合。
+- `dispatch.md` 新增 `model` 字段，`SKILL.md` 补充按级别选模、限流降级与跨宿主文件总线接力说明。
+- `agentteam doctor` 新增校验 `[role_models]` 角色名与 `[models]` 别名引用一致性。
+
 ## [0.1.2] - 2026-11-30
 
 ### Added
