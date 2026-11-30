@@ -33,6 +33,9 @@ _AGENTS_START = "<!-- agent-team:start -->"
 _AGENTS_END = "<!-- agent-team:end -->"
 _LEDGER_START = "<!-- agentteam:ledger:start -->"
 _LEDGER_END = "<!-- agentteam:ledger:end -->"
+_ADR_INDEX_START = "<!-- agentteam:adr-index:start -->"
+_ADR_INDEX_END = "<!-- agentteam:adr-index:end -->"
+_ADR_FILE_RE = re.compile(r"^(\d{4})-(.+)\.md$")
 _VER_RE = re.compile(r"(\d+)\.(\d+)\.(\d+)")
 
 
@@ -417,6 +420,25 @@ def cmd_doctor(ctx: AppContext, args: Any) -> int:
     else:
         results.append(CheckResult("pass", "状态机引用自检"))
 
+    # 7. ADR 索引同步检查
+    adr_dir = ctx.repo_root / "docs" / "memory" / "adr"
+    if adr_dir.is_dir():
+        adr_files = sorted(p.name for p in adr_dir.glob("*.md") if _ADR_FILE_RE.match(p.name))
+        if adr_files:
+            readme_p = adr_dir / "README.md"
+            readme_txt = readme_p.read_text(encoding="utf-8") if readme_p.is_file() else ""
+            missing_adr = [f for f in adr_files if f not in readme_txt]
+            if missing_adr:
+                results.append(
+                    CheckResult(
+                        "warn",
+                        "ADR 索引同步",
+                        f"以下 ADR 未出现在 docs/memory/adr/README.md（请运行 agentteam adr-index）: {', '.join(missing_adr)}",
+                    )
+                )
+            else:
+                results.append(CheckResult("pass", "ADR 索引同步", f"已收录 {len(adr_files)} 条"))
+
     ok = all(r.status != "fail" for r in results)
     lines = [f"agentteam doctor: {'通过' if ok else '存在错误'}"] + [r.format_line() for r in results]
     ctx.emit("\n".join(lines), {"ok": ok, "checks": [r.to_dict() for r in results]})
@@ -747,4 +769,89 @@ def cmd_ledger(ctx: AppContext, args: Any) -> int:
         "gates": gates_records,
     }
     ctx.emit(block_text, payload)
+    return 0
+
+
+def _extract_adr_title(header: dict[str, Any], body: str, slug: str) -> str:
+    if header.get("title"):
+        return str(header["title"]).strip()
+    for line in body.splitlines():
+        s = line.strip()
+        if s.startswith("# "):
+            return s[2:].strip()
+    return slug
+
+
+def sync_adr_index(repo_root: Path, kit_root: Path | None = None) -> list[dict[str, str]]:
+    """扫描 docs/memory/adr/NNNN-*.md 并自动更新 docs/memory/adr/README.md 索引表。"""
+    adr_dir = repo_root / "docs" / "memory" / "adr"
+    adr_dir.mkdir(parents=True, exist_ok=True)
+    readme_p = adr_dir / "README.md"
+
+    rows: list[dict[str, str]] = []
+    for p in sorted(adr_dir.glob("*.md")):
+        m = _ADR_FILE_RE.match(p.name)
+        if not m:
+            continue
+        num, slug = m.group(1), m.group(2)
+        raw = p.read_text(encoding="utf-8")
+        try:
+            header, body = parse_front_matter(raw)
+        except FrontMatterError:
+            header, body = {}, raw
+        title = _extract_adr_title(header, body, slug).replace("|", "\\|")
+        status = str(header.get("status", "draft") or "draft")
+        work_item = str(header.get("work_item", "") or "—")
+        superseded_by = str(header.get("superseded_by", "") or "—")
+        rows.append(
+            {
+                "num": num,
+                "title": title,
+                "status": status,
+                "work_item": work_item,
+                "superseded_by": superseded_by,
+                "file": p.name,
+            }
+        )
+
+    table_lines = [
+        _ADR_INDEX_START,
+        "| 编号 | 标题 | 状态 | 关联工作项 | 替代者（superseded_by） | 文件 |",
+        "|---|---|---|---|---|---|",
+    ]
+    for r in rows:
+        table_lines.append(
+            f"| {r['num']} | {r['title']} | {r['status']} | {r['work_item']} | {r['superseded_by']} | [{r['file']}](./{r['file']}) |"
+        )
+    table_lines.append(_ADR_INDEX_END)
+    block = "\n".join(table_lines) + "\n"
+
+    if readme_p.is_file():
+        existing = readme_p.read_text(encoding="utf-8")
+        if _ADR_INDEX_START in existing and _ADR_INDEX_END in existing:
+            pat = re.compile(re.escape(_ADR_INDEX_START) + r".*?" + re.escape(_ADR_INDEX_END) + r"\n?", re.DOTALL)
+            new_text = pat.sub(block, existing, count=1)
+        elif re.search(r"^##\s+索引\b", existing, flags=re.M):
+            idx_m = re.search(r"^##\s+索引\b.*$", existing, flags=re.M)
+            assert idx_m is not None
+            new_text = existing[: idx_m.end()].rstrip("\n") + "\n\n" + block
+        else:
+            new_text = existing.rstrip("\n") + "\n\n## 索引\n\n" + block
+    else:
+        tpl = (kit_root / "templates" / "project" / "memory" / "adr" / "README.md") if kit_root else None
+        if tpl and tpl.is_file():
+            base = tpl.read_text(encoding="utf-8")
+            pat = re.compile(re.escape(_ADR_INDEX_START) + r".*?" + re.escape(_ADR_INDEX_END) + r"\n?", re.DOTALL)
+            new_text = pat.sub(block, base, count=1) if _ADR_INDEX_START in base else base.rstrip("\n") + "\n\n" + block
+        else:
+            new_text = "# 架构决策记录（ADR）索引\n\n## 索引\n\n" + block
+
+    readme_p.write_text(new_text, encoding="utf-8")
+    return rows
+
+
+def cmd_adr_index(ctx: AppContext, args: Any) -> int:
+    rows = sync_adr_index(ctx.repo_root, ctx.kit_root)
+    rel = "docs/memory/adr/README.md"
+    ctx.emit(f"✓ 已同步 ADR 索引（共 {len(rows)} 条）: {rel}", {"ok": True, "count": len(rows), "adrs": rows})
     return 0

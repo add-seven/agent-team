@@ -14,7 +14,7 @@ if str(_SCRIPT_DIR) not in sys.path:
 
 from lib.context import AppContext, UsageError, resolve_repo_root
 from lib.git_utils import GitError
-from lib.project_cmd import cmd_board, cmd_doctor, cmd_init, cmd_ledger, cmd_upgrade
+from lib.project_cmd import cmd_adr_index, cmd_board, cmd_doctor, cmd_init, cmd_ledger, cmd_upgrade
 from lib.security_cmd import cmd_commit_msg, cmd_guard, cmd_scope, cmd_secrets
 from lib.state_cmd import cmd_check, cmd_transition
 from lib.toml_io import FrontMatterError
@@ -198,6 +198,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_doc = sub.add_parser("doctor", help="检查项目配置、钩子与契约一致性")
     _add_common_flags(p_doc)
     p_doc.set_defaults(func=cmd_doctor)
+
+    # adr-index
+    p_adr = sub.add_parser("adr-index", help="扫描 docs/memory/adr/ 并自动更新 README.md 索引表")
+    _add_common_flags(p_adr)
+    p_adr.set_defaults(func=cmd_adr_index)
 
     return parser
 

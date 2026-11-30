@@ -5,6 +5,13 @@
 - **MINOR**：向后兼容的新增能力（新角色、新工作流、新检查项、新 CLI 命令）。
 - **PATCH**：措辞优化、经验条目（`lessons.md`）、校准样例、bug 修复。
 
+## [0.1.4] - 2026-11-30
+
+### Added
+- 新增 `agentteam adr-index` 命令，自动扫描 `docs/memory/adr/NNNN-*.md` 生成并同步 `docs/memory/adr/README.md` 索引表（兼容已有无标记的 `README.md`）。
+- `agentteam scaffold <ID> adr` 创建 ADR 后自动同步索引表。
+- `agentteam doctor` 新增检查项：若有 ADR 文件未收录在 `docs/memory/adr/README.md` 中，自动提示运行 `agentteam adr-index`。
+
 ## [0.1.3] - 2026-11-30
 
 ### Added

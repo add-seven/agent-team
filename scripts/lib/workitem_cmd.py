@@ -322,6 +322,8 @@ def cmd_scaffold(ctx: AppContext, args: Any) -> int:
             ctx.emit(f"✗ 文件已存在: {dest.relative_to(ctx.repo_root).as_posix()}", {"ok": False})
             return 1
         _create_work_item_artifact(ctx, work_dir, work_id, "adr", status_data, dest)
+        from .project_cmd import sync_adr_index
+        sync_adr_index(ctx.repo_root, ctx.kit_root)
     else:
         fname = ctx.contracts["artifacts"][artifact_id].get("file")
         if not fname:

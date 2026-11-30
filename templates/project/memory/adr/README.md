@@ -9,5 +9,7 @@
 
 ## 索引
 
+<!-- agentteam:adr-index:start -->
 | 编号 | 标题 | 状态 | 关联工作项 | 替代者（superseded_by） | 文件 |
 |---|---|---|---|---|---|
+<!-- agentteam:adr-index:end -->
