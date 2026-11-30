@@ -1,0 +1,108 @@
+# 角色写权限白名单（glob 规则见框架 CONVENTIONS.md §5）
+# 由 commit-msg 钩子与 CI 的 agent-guard 共同执行：提交中的 Role trailer 决定适用哪一组。
+# 所有角色都可写：自己的证据目录、自己作为接手方的 handoff 记录（见 [common]）。
+
+[common]
+write = [
+  "docs/work/*/evidence/{role}/**",
+  "docs/work/*/handoff/*--{role}.md",
+]
+
+[scopes.cto]
+write = [
+  "docs/work/*/status.md",
+  "docs/work/*/ledger.md",
+  "docs/work/*/gates/**",
+  "docs/work/*/debt.md",
+  "docs/work/BOARD.md",
+  "docs/memory/**",
+  ".agent-team/team.toml",
+]
+
+[scopes.pm]
+write = [
+  "docs/work/*/prd.md",
+  "docs/memory/glossary.md",
+]
+
+[scopes.architect]
+write = [
+  "docs/work/*/design.md",
+  "docs/memory/adr/**",
+  "docs/memory/architecture.md",
+  "docs/memory/conventions.md",
+  "docs/memory/pitfalls.md",
+]
+
+[scopes.ui]
+write = [
+  "docs/work/*/ui-spec.md",
+  "docs/work/*/design/**",
+]
+external = ["penpot:write"]
+
+[scopes.dev]
+# 按项目实际源码目录调整
+write = [
+  "src/**",
+  "app/**",
+  "lib/**",
+  "packages/**",
+  "public/**",
+  "tests/unit/**",
+  "tests/integration/**",
+  "**/__tests__/**",
+  "**/*.test.*",
+  "**/*.spec.*",
+  "package.json",
+  "pnpm-lock.yaml",
+  "package-lock.json",
+  "yarn.lock",
+  "pyproject.toml",
+  "requirements*.txt",
+  "go.mod",
+  "go.sum",
+  "docs/work/*/impl-notes.md",
+  "docs/work/*/bug.md",
+]
+deny = [
+  "**/migrations/**",          # 迁移脚本需经架构设计；如需开发编写，在项目中移除本行并由安全复核
+]
+
+[scopes.reviewer]
+write = [
+  "docs/work/*/review.md",
+]
+
+[scopes.qa]
+write = [
+  "tests/e2e/**",
+  "e2e/**",
+  "tests/fixtures/**",
+  "docs/work/*/test-report.md",
+  "docs/work/*/bug.md",
+]
+
+[scopes.security]
+write = [
+  "docs/work/*/security.md",
+  ".agent-team/baseline/security*",
+]
+
+[scopes.devops]
+write = [
+  ".github/**",
+  ".gitlab-ci.yml",
+  "infra/**",
+  "deploy/**",
+  "Dockerfile*",
+  "docker-compose*.yml",
+  "compose*.yaml",
+  ".githooks/**",
+  ".agent-team/baseline/**",
+  "docs/work/*/release.md",
+  "docs/work/*/incident.md",
+]
+
+[scopes.human]
+write = ["**"]

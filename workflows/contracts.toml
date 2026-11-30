@@ -1,0 +1,372 @@
+# agent-team 契约：唯一权威
+# 每个角色读什么、写什么、禁看什么；每个制品由谁产出、谁接手、何时适用、必需章节、谁有权批准。
+# 脚本（validate / transition / scope）与 CTO 派单都读取本文件。
+
+version = "0.1.0"
+
+[common]
+header_required = ["work_item", "artifact", "author_role", "status", "round", "inputs"]
+artifact_status = ["draft", "in_review", "approved", "changes_requested"]
+finding_severity = ["blocker", "major", "minor", "question"]
+finding_status = ["open", "fixed", "verified", "deferred", "rejected"]
+finding_closed = ["verified", "deferred", "rejected"]
+placeholder_patterns = ["TBD", "TODO", "<填写", "（待填写）"]
+return_max_lines = 15
+max_handoff_rounds = 2
+max_rework_rounds = 3
+
+# ---------------------------------------------------------------------------
+# 角色
+# ---------------------------------------------------------------------------
+
+[roles.cto]
+name = "CTO / 总指挥"
+role_file = "roles/cto/role.md"
+reads = ["request", "team.toml", "memory-index", "status", "return", "artifact-headers"]
+forbidden = ["直接修改业务代码", "替其他角色产出制品"]
+writes = ["status", "ledger", "gate"]
+
+[roles.pm]
+name = "产品经理"
+role_file = "roles/pm/role.md"
+reads = ["request", "glossary", "prior-prd"]
+forbidden = ["src/**", "实现细节讨论"]
+writes = ["prd"]
+
+[roles.architect]
+name = "系统架构师"
+role_file = "roles/architect/role.md"
+reads = ["prd", "adr", "conventions", "pitfalls", "codebase"]
+forbidden = []
+writes = ["design", "adr"]
+
+[roles.ui]
+name = "UI 设计工程师"
+role_file = "roles/ui/role.md"
+reads = ["prd", "design#接口契约", "design-system"]
+forbidden = []
+writes = ["ui-spec"]
+external_write = ["penpot"]
+
+[roles.dev]
+name = "全栈开发工程师"
+role_file = "roles/dev/role.md"
+reads = ["prd", "design", "ui-spec", "conventions", "pitfalls", "findings-to-fix"]
+forbidden = ["修改 design.md 中的接口契约"]
+writes = ["impl-notes", "code"]
+
+[roles.reviewer]
+name = "独立代码审查官"
+role_file = "roles/reviewer/role.md"
+reads = ["prd", "design", "diff", "ci-evidence", "impl-notes#偏离设计", "impl-notes#自测证据", "checklists/review.md"]
+forbidden = ["开发的推理过程与对话", "impl-notes 除「偏离设计」「自测证据」外的章节", "修改代码"]
+writes = ["review"]
+
+[roles.qa]
+name = "QA 测试工程师"
+role_file = "roles/qa/role.md"
+reads = ["prd#验收标准", "prd#边界与异常", "ui-spec", "team.toml#commands", "team.toml#env"]
+forbidden = ["src/**", "diff", "impl-notes", "design#任务拆分"]
+writes = ["test-report", "tests"]
+
+[roles.security]
+name = "安全工程师"
+role_file = "roles/security/role.md"
+reads = ["prd", "design#数据模型", "design#接口契约", "impl-notes#偏离设计", "impl-notes#自测证据", "diff", "sensitive-hits", "scan-results", "checklists/security.md"]
+forbidden = ["开发的推理过程与对话", "修改代码"]
+writes = ["security"]
+
+[roles.devops]
+name = "DevOps 工程师"
+role_file = "roles/devops/role.md"
+reads = ["design#迁移方案", "team.toml", "review", "test-report", "security"]
+forbidden = ["任何生产/云凭证明文"]
+writes = ["release", "ci"]
+
+# ---------------------------------------------------------------------------
+# 制品
+#   tiers        适用级别
+#   also_when    额外适用条件（status.md 中为 true 的布尔字段），满足任一即适用
+#   only_when    必要条件（status.md 中必须为 true 的布尔字段）
+#   approver     谁有权把 status 设为 approved
+#   gate         该制品对应的人工闸门
+#   findings     发现项前缀（有则支持 [[findings]]）
+# ---------------------------------------------------------------------------
+
+[artifacts.status]
+file = "status.md"
+producer = "cto"
+template = "templates/work-item/status.md"
+types = ["req", "bug", "debt", "inc"]
+tiers = ["S", "M", "L"]
+header_mode = "status"
+required_sections = ["状态历史"]
+
+[artifacts.ledger]
+file = "ledger.md"
+producer = "cto"
+template = "templates/work-item/ledger.md"
+types = ["req", "bug", "debt", "inc"]
+tiers = ["S", "M", "L"]
+header_mode = "ledger"
+required_sections = ["阶段耗时", "资源消耗", "返工记录", "人工干预", "缺陷逃逸", "复盘"]
+
+[artifacts.prd]
+file = "prd.md"
+producer = "pm"
+template = "templates/work-item/prd.md"
+types = ["req", "debt"]
+tiers = ["M", "L"]
+inputs = []
+approver = "cto"
+gate = "prd"
+ready_checklist = "checklists/ready/prd.md"
+done_checklist = "checklists/done/prd.md"
+required_sections = ["背景", "目标", "非目标", "用户与场景", "用户故事", "验收标准", "数据与字段", "权限矩阵", "非功能需求", "依赖", "边界与异常", "待定问题"]
+
+[[artifacts.prd.consumers]]
+role = "qa"
+tryout = "为每条 AC 写出正常 / 边界 / 异常三类测试用例标题"
+tiers = ["M", "L"]
+
+[[artifacts.prd.consumers]]
+role = "architect"
+tryout = "列出数据实体、接口清单、需要他人决定的问题"
+tiers = ["L"]
+
+[[artifacts.prd.consumers]]
+role = "ui"
+tryout = "列出页面清单与每页需要的状态"
+tiers = ["M", "L"]
+only_when = ["has_ui"]
+
+[[artifacts.prd.consumers]]
+role = "dev"
+tryout = "列出实现任务清单与每项对应的 AC"
+tiers = ["M"]
+
+[artifacts.design]
+file = "design.md"
+producer = "architect"
+template = "templates/work-item/design.md"
+types = ["req", "debt"]
+tiers = ["L"]
+inputs = ["prd"]
+approver = "cto"
+gate = "adr"
+ready_checklist = "checklists/ready/design.md"
+done_checklist = "checklists/done/design.md"
+required_sections = ["概述", "模块划分", "数据模型", "接口契约", "影响面", "迁移方案", "风险与权衡", "任务拆分", "AC 落点"]
+
+[[artifacts.design.consumers]]
+role = "dev"
+tryout = "写出任务拆分：每项任务改哪些文件、对应哪些 AC"
+tiers = ["L"]
+
+[[artifacts.design.consumers]]
+role = "devops"
+tryout = "写出部署与数据迁移步骤草案、回滚思路"
+tiers = ["L"]
+
+[[artifacts.design.consumers]]
+role = "security"
+tryout = "画出数据流并标出信任边界"
+tiers = ["L"]
+
+[artifacts.adr]
+file_pattern = "docs/memory/adr/*.md"
+producer = "architect"
+template = "templates/work-item/adr.md"
+types = ["req", "debt"]
+tiers = ["L"]
+approver = "cto"          # 仅在 adr 闸门由人批准后，CTO 才能设为 approved
+gate = "adr"
+required_sections = ["背景", "决策", "备选方案", "后果"]
+
+[artifacts.ui-spec]
+file = "ui-spec.md"
+producer = "ui"
+template = "templates/work-item/ui-spec.md"
+types = ["req", "debt"]
+tiers = ["M", "L"]
+only_when = ["has_ui"]
+inputs = ["prd"]
+approver = "cto"
+gate = "ui"
+ready_checklist = "checklists/ready/ui-spec.md"
+done_checklist = "checklists/done/ui-spec.md"
+required_sections = ["设计稿快照", "页面清单", "AC 映射", "状态矩阵", "组件映射", "文案", "响应式与无障碍"]
+
+[[artifacts.ui-spec.consumers]]
+role = "dev"
+tryout = "写出组件映射：每个画板用哪些现有组件、需新增哪些"
+tiers = ["M", "L"]
+
+[[artifacts.ui-spec.consumers]]
+role = "qa"
+tryout = "列出界面验收点：每个状态如何触发、如何判定"
+tiers = ["M", "L"]
+
+[artifacts.impl-notes]
+file = "impl-notes.md"
+producer = "dev"
+template = "templates/work-item/impl-notes.md"
+types = ["req", "bug", "debt", "inc"]
+tiers = ["S", "M", "L"]
+inputs = ["prd", "design", "ui-spec"]
+approver = "cto"
+ready_checklist = "checklists/ready/code.md"
+done_checklist = "checklists/done/code.md"
+required_sections = ["改动摘要", "AC 实现映射", "偏离设计", "自测证据", "遗留事项"]
+evidence_required = true
+
+[artifacts.review]
+file = "review.md"
+producer = "reviewer"
+template = "templates/work-item/review.md"
+types = ["req", "bug", "debt", "inc"]
+tiers = ["S", "M", "L"]
+inputs = ["prd", "design", "impl-notes"]
+approver = "reviewer"
+findings = "R"
+verifying_key = "review"
+ready_checklist = "checklists/ready/review.md"
+required_sections = ["结论", "审查范围", "问题清单", "检查清单结论"]
+
+[[artifacts.review.consumers]]
+role = "dev"
+tryout = "对每条问题写一句话修复方案"
+tiers = ["S", "M", "L"]
+
+[artifacts.test-report]
+file = "test-report.md"
+producer = "qa"
+template = "templates/work-item/test-report.md"
+types = ["req", "bug", "debt", "inc"]
+tiers = ["S", "M", "L"]
+inputs = ["prd", "ui-spec"]
+approver = "qa"
+findings = "D"
+verifying_key = "qa"
+ready_checklist = "checklists/ready/test-report.md"
+required_sections = ["结论", "测试环境", "AC 追溯矩阵", "缺陷清单", "未覆盖说明"]
+evidence_required = true
+
+[[artifacts.test-report.consumers]]
+role = "dev"
+tryout = "按每条缺陷的复现步骤复现成功"
+tiers = ["S", "M", "L"]
+
+[artifacts.security]
+file = "security.md"
+producer = "security"
+template = "templates/work-item/security.md"
+types = ["req", "bug", "debt", "inc"]
+tiers = ["L"]
+also_when = ["sensitive"]
+inputs = ["prd", "design", "impl-notes"]
+approver = "security"
+findings = "S"
+verifying_key = "security"
+ready_checklist = "checklists/ready/security.md"
+required_sections = ["结论", "威胁模型", "发现清单", "扫描证据", "风险接受"]
+evidence_required = true
+
+[[artifacts.security.consumers]]
+role = "dev"
+tryout = "对每条发现写出修复方案与验证方式"
+tiers = ["S", "M", "L"]
+
+[artifacts.release]
+file = "release.md"
+producer = "devops"
+template = "templates/work-item/release.md"
+types = ["req", "debt", "bug"]
+tiers = ["M", "L"]
+inputs = ["design", "review", "test-report", "security"]
+approver = "cto"
+gate = "prod"
+ready_checklist = "checklists/ready/release.md"
+required_sections = ["发布范围", "前置条件", "发布步骤", "数据迁移", "回滚方案", "环境变量变更", "上线后验证", "监控与告警"]
+
+[artifacts.bug]
+file = "bug.md"
+producer = "qa"
+template = "templates/work-item/bug.md"
+types = ["bug"]
+tiers = ["S", "M", "L"]
+approver = "qa"
+required_sections = ["现象", "复现步骤", "期望", "实际", "环境", "证据", "根因", "修复方案", "回归测试", "漏在哪个环节"]
+
+[artifacts.debt]
+file = "debt.md"
+producer = "cto"
+template = "templates/work-item/debt.md"
+types = ["debt"]
+tiers = ["S", "M", "L"]
+approver = "cto"
+required_sections = ["描述", "来源", "利息", "偿还方案"]
+
+[artifacts.incident]
+file = "incident.md"
+producer = "devops"
+template = "templates/work-item/incident.md"
+types = ["inc"]
+tiers = ["S", "M", "L"]
+approver = "cto"
+required_sections = ["影响", "时间线", "止损措施", "根因", "后续行动"]
+
+[artifacts.handoff]
+file_pattern = "handoff/*--*.md"
+producer = "consumer"
+template = "templates/handoff/readiness.md"
+findings = "H"
+required_sections = ["试做产物", "未通过条目", "不阻塞的建议"]
+
+[artifacts.gate]
+file_pattern = "gates/*.md"
+producer = "cto"
+template = "templates/handoff/gate-request.md"
+required_sections = ["结论摘要", "关键决策", "风险", "证据", "审批记录"]
+
+# ---------------------------------------------------------------------------
+# 闸门
+#   human_channel  chat = 对话中人批准；platform = 人必须在代码托管平台/CI 上亲自操作
+#   only_when      适用条件（status.md 布尔字段）
+# ---------------------------------------------------------------------------
+
+[gates.prd]
+name = "PRD 定稿"
+human_channel = "chat"
+artifacts = ["prd"]
+
+[gates.adr]
+name = "架构 / ADR 定稿"
+human_channel = "chat"
+artifacts = ["design", "adr"]
+
+[gates.ui]
+name = "UI 设计稿定稿"
+human_channel = "chat"
+artifacts = ["ui-spec"]
+only_when = ["has_ui"]
+
+[gates.merge]
+name = "合并到主干"
+human_channel = "platform"
+artifacts = ["review", "test-report", "security"]
+
+[gates.prod]
+name = "生产部署 / 迁移 / 密钥与权限变更"
+human_channel = "platform"
+artifacts = ["release"]
+
+[gates.bootstrap]
+name = "新项目启动完成"
+human_channel = "chat"
+artifacts = []
+
+[gates.onboarding]
+name = "已有项目接入完成"
+human_channel = "chat"
+artifacts = []

@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run commands from .agent-team/team.toml
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          import sys
+          import tomllib
+          from pathlib import Path
+
+          team_path = Path(".agent-team/team.toml")
+          if not team_path.is_file():
+              print("未找到 .agent-team/team.toml，跳过命令执行")
+              sys.exit(0)
+
+          with open(team_path, "rb") as f:
+              cfg = tomllib.load(f)
+
+          commands = cfg.get("commands", {})
+          order = ["install", "lint", "typecheck", "test", "sast", "deps_audit"]
+
+          for key in order:
+              cmd = str(commands.get(key, "")).strip()
+              if not cmd:
+                  print(f"[skip] {key}: 未配置命令，跳过")
+                  continue
+              print(f"\n=== [{key}] {cmd} ===", flush=True)
+              proc = subprocess.run(cmd, shell=True)
+              if proc.returncode != 0:
+                  print(f"✗ [{key}] 失败（exit {proc.returncode}）", file=sys.stderr)
+                  sys.exit(proc.returncode)
+
+          print("\n✓ 所有已配置 CI 命令全部通过")
+          PY

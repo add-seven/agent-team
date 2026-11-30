@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+"""agent-team 统一 CLI 入口（Python 3.11+，零第三方依赖）。"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+# 确保可以直接通过 `python3 scripts/agentteam.py` 运行
+_SCRIPT_DIR = Path(__file__).resolve().parent
+if str(_SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPT_DIR))
+
+from lib.context import AppContext, UsageError, resolve_repo_root
+from lib.git_utils import GitError
+from lib.project_cmd import cmd_board, cmd_doctor, cmd_init, cmd_ledger, cmd_upgrade
+from lib.security_cmd import cmd_commit_msg, cmd_guard, cmd_scope, cmd_secrets
+from lib.state_cmd import cmd_check, cmd_transition
+from lib.toml_io import FrontMatterError
+from lib.validate_cmd import cmd_validate
+from lib.workitem_cmd import (
+    cmd_findings,
+    cmd_gate,
+    cmd_hash,
+    cmd_new,
+    cmd_next_id,
+    cmd_scaffold,
+)
+
+
+def _add_common_flags(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--repo", default=argparse.SUPPRESS, help="项目仓库根目录（默认为 git 仓库根）")
+    parser.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="输出 JSON 格式")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="agentteam",
+        description="agent-team 9 角色 AI 研发团队框架 CLI",
+    )
+    parser.add_argument("--repo", default=None, help="项目仓库根目录（默认为 git 仓库根）")
+    parser.add_argument("--json", action="store_true", default=False, help="输出 JSON 格式")
+
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    # init
+    p_init = sub.add_parser("init", help="在项目中初始化 agent-team 配置与钩子")
+    _add_common_flags(p_init)
+    p_init.add_argument("--kind", choices=("greenfield", "brownfield"), default="greenfield")
+    p_init.add_argument("--name", default=None, help="项目名称")
+    p_init.add_argument("--force", action="store_true", help="覆盖已存在的配置文件")
+    p_init.set_defaults(func=cmd_init)
+
+    # upgrade
+    p_upg = sub.add_parser("upgrade", help="用全局框架更新项目 .agent-team/kit/")
+    _add_common_flags(p_upg)
+    p_upg.add_argument("--yes", action="store_true", help="确认跨 MAJOR 版本升级")
+    p_upg.set_defaults(func=cmd_upgrade)
+
+    # next-id
+    p_nid = sub.add_parser("next-id", help="分配下一个工作项 ID")
+    _add_common_flags(p_nid)
+    p_nid.add_argument("type", choices=("req", "bug", "debt", "inc"))
+    p_nid.set_defaults(func=cmd_next_id)
+
+    # new
+    p_new = sub.add_parser("new", help="创建新工作项")
+    _add_common_flags(p_new)
+    p_new.add_argument("type", choices=("req", "bug", "debt", "inc"))
+    p_new.add_argument("slug", help="小写英文与连字符")
+    p_new.add_argument("--title", required=True, help="工作项标题")
+    p_new.add_argument("--tier", choices=("S", "M", "L"), default="M")
+    p_new.add_argument("--priority", choices=("P0", "P1", "P2", "P3"), default="P1")
+    ui_group = p_new.add_mutually_exclusive_group()
+    ui_group.add_argument("--ui", dest="ui", action="store_true", default=False)
+    ui_group.add_argument("--no-ui", dest="ui", action="store_false")
+    p_new.add_argument("--sensitive", action="store_true", default=False)
+    p_new.add_argument("--severity", choices=("S1", "S2", "S3", "S4"), default="")
+    p_new.add_argument("--parent", default="")
+    p_new.add_argument("--branch", action="store_true", default=False)
+    p_new.set_defaults(func=cmd_new)
+
+    # scaffold
+    p_sc = sub.add_parser("scaffold", help="从模板生成制品文件")
+    _add_common_flags(p_sc)
+    p_sc.add_argument("id", help="工作项 ID")
+    p_sc.add_argument("artifact", help="制品 ID")
+    p_sc.add_argument("--role", default=None, help="接手方角色（handoff 用）")
+    p_sc.add_argument("--target", default=None, help="被验收制品（handoff 用）")
+    p_sc.add_argument("--gate", default=None, help="闸门 ID")
+    p_sc.add_argument("--adr-slug", default=None, help="ADR slug（adr 用）")
+    p_sc.set_defaults(func=cmd_scaffold)
+
+    # hash
+    p_hash = sub.add_parser("hash", help="打印文件的 <名称>@<短hash>")
+    _add_common_flags(p_hash)
+    p_hash.add_argument("paths", nargs="+")
+    p_hash.set_defaults(func=cmd_hash)
+
+    # validate
+    p_val = sub.add_parser("validate", help="校验工作项制品")
+    _add_common_flags(p_val)
+    p_val.add_argument("ids", nargs="*", help="工作项 ID 列表")
+    p_val.add_argument("--all", action="store_true", help="校验所有工作项")
+    p_val.add_argument("--artifact", default=None, help="仅校验指定制品")
+    p_val.set_defaults(func=cmd_validate)
+
+    # check
+    p_chk = sub.add_parser("check", help="干跑检查当前状态可用的迁移")
+    _add_common_flags(p_chk)
+    p_chk.add_argument("id", help="工作项 ID")
+    p_chk.add_argument("--to", default=None, help="只检查指定目标状态")
+    p_chk.set_defaults(func=cmd_check)
+
+    # transition
+    p_tr = sub.add_parser("transition", help="执行状态迁移")
+    _add_common_flags(p_tr)
+    p_tr.add_argument("id", help="工作项 ID")
+    p_tr.add_argument("to", help="目标状态（resume 表示从 blocked/on_hold 恢复）")
+    p_tr.add_argument("--by", required=True, help="操作者（cto 或 human）")
+    p_tr.add_argument("--reason", required=True, help="迁移依据")
+    p_tr.add_argument("--dry-run", action="store_true", help="仅检查不写入")
+    p_tr.add_argument("--blocked-reason", default="", help="阻塞原因")
+    p_tr.add_argument("--unblock-by", default="", help="解除阻塞的角色或 human")
+    p_tr.set_defaults(func=cmd_transition)
+
+    # findings
+    p_find = sub.add_parser("findings", help="汇总工作项发现项")
+    _add_common_flags(p_find)
+    p_find.add_argument("id", help="工作项 ID")
+    p_find.add_argument("--open", action="store_true", help="仅显示未关闭发现项")
+    p_find.add_argument("--severity", default=None, help="按严重级过滤（逗号分隔）")
+    p_find.set_defaults(func=cmd_findings)
+
+    # gate
+    p_gate = sub.add_parser("gate", help="闸门审批请求与记录")
+    _add_common_flags(p_gate)
+    gate_sub = p_gate.add_subparsers(dest="gate_action", required=True)
+    p_greq = gate_sub.add_parser("request", help="发起闸门审批请求")
+    _add_common_flags(p_greq)
+    p_greq.add_argument("id", help="工作项 ID")
+    p_greq.add_argument("gate", help="闸门 ID")
+    p_greq.set_defaults(func=cmd_gate)
+
+    p_grec = gate_sub.add_parser("record", help="记录闸门审批结果")
+    _add_common_flags(p_grec)
+    p_grec.add_argument("id", help="工作项 ID")
+    p_grec.add_argument("gate", help="闸门 ID")
+    p_grec.add_argument("--decision", required=True, choices=("approved", "rejected"))
+    p_grec.add_argument("--approver", required=True)
+    p_grec.add_argument("--quote", required=True)
+    p_grec.set_defaults(func=cmd_gate)
+
+    # scope
+    p_scope = sub.add_parser("scope", help="检查文件是否在角色写范围内")
+    _add_common_flags(p_scope)
+    p_scope.add_argument("--role", required=True)
+    p_scope.add_argument("--staged", action="store_true")
+    p_scope.add_argument("--range", default=None)
+    p_scope.add_argument("files", nargs="*")
+    p_scope.set_defaults(func=cmd_scope)
+
+    # commit-msg
+    p_cmsg = sub.add_parser("commit-msg", help="检查提交消息规范与暂存区角色写范围")
+    _add_common_flags(p_cmsg)
+    p_cmsg.add_argument("msg_file", help="提交消息文件路径")
+    p_cmsg.set_defaults(func=cmd_commit_msg)
+
+    # secrets
+    p_sec = sub.add_parser("secrets", help="扫描疑似密钥")
+    _add_common_flags(p_sec)
+    p_sec.add_argument("--staged", action="store_true")
+    p_sec.add_argument("--range", default=None)
+    p_sec.add_argument("files", nargs="*")
+    p_sec.set_defaults(func=cmd_secrets)
+
+    # guard
+    p_grd = sub.add_parser("guard", help="CI 守卫：提交规范 + 写范围 + 密钥 + 制品校验")
+    _add_common_flags(p_grd)
+    p_grd.add_argument("--range", required=True, help="提交范围，如 origin/main..HEAD")
+    p_grd.set_defaults(func=cmd_guard)
+
+    # board
+    p_brd = sub.add_parser("board", help="汇总工作项看板")
+    _add_common_flags(p_brd)
+    p_brd.add_argument("--write", action="store_true", help="写入 team.toml 指定的看板文件")
+    p_brd.set_defaults(func=cmd_board)
+
+    # ledger
+    p_led = sub.add_parser("ledger", help="生成工作项运行台账统计")
+    _add_common_flags(p_led)
+    p_led.add_argument("id", help="工作项 ID")
+    p_led.add_argument("--write", action="store_true", help="写回 ledger.md 标记区域")
+    p_led.set_defaults(func=cmd_ledger)
+
+    # doctor
+    p_doc = sub.add_parser("doctor", help="检查项目配置、钩子与契约一致性")
+    _add_common_flags(p_doc)
+    p_doc.set_defaults(func=cmd_doctor)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as exc:
+        return int(exc.code) if isinstance(exc.code, int) else 2
+
+    kit_root = _SCRIPT_DIR.parent
+    repo_root = resolve_repo_root(getattr(args, "repo", None))
+    json_out = bool(getattr(args, "json", False))
+    ctx = AppContext(kit_root=kit_root, repo_root=repo_root, json_output=json_out)
+
+    try:
+        return int(args.func(ctx, args))
+    except (UsageError, FrontMatterError, GitError) as exc:
+        print(f"错误: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

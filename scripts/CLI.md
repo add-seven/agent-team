@@ -1,0 +1,164 @@
+# agentteam CLI 规格
+
+统一入口：`python3 <kit>/scripts/agentteam.py <命令> [参数]`
+
+- Python 3.11+，**只用标准库**（`tomllib` 解析 TOML；写 TOML 用内置的最小序列化器）。
+- `<kit>` 有两处：
+  - 全局框架：`~/.agents/skills/agent-team/`（软链到框架仓库）
+  - 项目内副本：`<project>/.agent-team/kit/`（`init` / `upgrade` 时从全局复制，钩子和 CI 只用这一份，从而固定版本、CI 可用）
+- 框架目录 = 脚本文件的上两级目录（`scripts/agentteam.py` → 框架根）。契约在 `<kit>/workflows/contracts.toml`、状态机在 `<kit>/workflows/states.toml`、模板在 `<kit>/templates/`。
+- 项目根 = `--repo` 参数，默认为当前目录的 `git rev-parse --show-toplevel`。
+- 退出码：`0` 成功；`1` 检查未通过；`2` 用法或配置错误。
+- 输出：人类可读，中文；检查项逐条打印 `✓` / `✗` / `-`（不适用）及原因。所有命令支持 `--json` 输出机器可读结果（`init`/`scaffold` 除外可不支持）。
+
+## 命令
+
+### init
+```
+agentteam init [--kind greenfield|brownfield] [--name NAME] [--force]
+```
+在项目中生成：
+- `.agent-team/team.toml`、`.agent-team/role-scopes.toml`（来自 `templates/project/agent-team/`，已存在则跳过，除非 `--force`）
+- `.agent-team/kit/`：复制 `scripts/`、`workflows/contracts.toml`、`workflows/states.toml`、`templates/work-item/`、`templates/handoff/`、`VERSION`
+- `.agent-team/baseline/`、`.agent-team/overrides/`（空目录加 `.gitkeep`）
+- `AGENTS.md`（来自 `templates/project/AGENTS.md`，已存在则把框架段落追加到末尾，用 `<!-- agent-team:start -->` / `<!-- agent-team:end -->` 标记包围，重复执行时替换该段）
+- `.githooks/pre-commit`、`commit-msg`、`pre-push`（可执行），并执行 `git config core.hooksPath .githooks`
+- `.github/workflows/ci.yml`、`agent-guard.yml`（已存在则跳过）
+- `docs/memory/` 骨架（来自 `templates/project/memory/`）、`docs/work/.gitkeep`
+- 根据 `--kind` 打印下一步：greenfield → 创建 bootstrap 工作项；brownfield → 创建 onboarding 工作项
+
+### upgrade
+```
+agentteam upgrade
+```
+用全局框架覆盖 `.agent-team/kit/`，更新 `team.toml` 的 `framework` 字段。MAJOR 版本变化时打印 `migrations/` 中对应文档路径并要求加 `--yes`。
+
+### new
+```
+agentteam new <req|bug|debt|inc> <slug> --title TITLE [--tier S|M|L] [--priority P0..P3]
+              [--ui | --no-ui] [--sensitive] [--severity S1..S4] [--parent ID] [--branch]
+```
+- 分配 ID：扫描工作区 `docs/work/` 以及所有本地分支（`git for-each-ref refs/heads` + `git ls-tree -d --name-only <branch> docs/work/`）中同类型最大编号 + 1。
+- 创建 `docs/work/<ID>-<slug>/status.md`（状态为该类型初始状态）与 `ledger.md`；bug 额外创建 `bug.md`，debt 额外 `debt.md`，inc 额外 `incident.md`。
+- 状态历史追加第一行（从 `—` 到初始状态，操作者 `cto`）。
+- `--branch`：按 `team.toml` 的 `branch_pattern`（bug P0 用 `hotfix_pattern`）创建并切换分支，写入 `status.md` 的 `branch`。
+- 输出：ID、目录、分支名。
+
+### scaffold
+```
+agentteam scaffold <ID> <artifact> [--role ROLE] [--target ARTIFACT] [--gate GATE] [--adr-slug SLUG]
+```
+从模板创建制品并填写头部（`work_item`、`artifact`、`author_role`=producer、`status = "draft"`、`round = 1`、`inputs` = 该制品契约中 `inputs` 所列且存在的上游文件及其当前短 hash）。
+- `handoff`：需要 `--role`（接手方）与 `--target`（被验收制品），生成 `handoff/<target>--<role>.md`，填 `target_version`。
+- `gate`：用 `agentteam gate request`。
+- `adr`：需要 `--adr-slug`，生成 `docs/memory/adr/<下一个四位编号>-<slug>.md`。
+- 文件已存在则报错退出 1。
+
+### hash
+```
+agentteam hash <path>...
+```
+打印 `<文件名>@<短hash>`，用于填写 `inputs`。文件未提交或有未提交改动时报错。
+
+### validate
+```
+agentteam validate [<ID>...] [--all] [--artifact ARTIFACT]
+```
+对工作项中存在的制品逐个检查：
+1. 头部可解析；通用必填字段齐全（status/ledger 用各自模式）；`artifact`、`author_role`、`status` 取值合法
+2. 必需章节（`## 名称`）齐全
+3. `status != draft` 时不得含占位符（contracts.toml `placeholder_patterns`）
+4. `[[findings]]` 字段合法；前缀与制品匹配；deferred 必须有 link
+5. `[[evidence]]` 的 `exit_code` 为整数、`log` 文件存在；`evidence_required` 的制品在 `status != draft` 时至少一条证据
+6. PRD：`验收标准` 章节中至少一条 `AC-n`，且每条 AC 含 Given/When/Then（或 假设/当/那么）
+7. 过期（warning）：`inputs` 中引用的版本不是上游当前版本
+8. handoff：`verdict = ready` 时无未关闭 H 发现项
+9. gate：`decision` 合法；approved 时 `approver`、`quote`、`decided_at` 非空；`human_channel = platform` 的闸门 approver 以 `platform:` 开头
+
+### check
+```
+agentteam check <ID> [--to STATE]
+```
+列出当前状态可走的所有迁移及每条检查项的结果（干跑，不写入）。
+
+### transition
+```
+agentteam transition <ID> <to> --by cto|human --reason TEXT [--dry-run]
+                     [--blocked-reason TEXT --unblock-by ROLE]
+```
+- 只允许 `cto` 或 `human` 执行。
+- `<to>` 为 `resume` 时回到 `blocked.resume_to`。
+- 查找匹配的迁移（`from` = 当前状态或 `*`，`to`，`tiers` 包含工作项级别），逐条执行检查；任一失败退出 1 并打印失败原因。
+- 通过则执行 effects，更新 `state`、`updated`，追加状态历史行：`| 时间 | 从 | 到 | 操作者 | 依据 |`。
+- 预算检查（警告）：`tokens_used > tokens_limit` 或 `rounds.rework > max_rework_rounds` 时打印警告，建议升级给人。
+
+### findings
+```
+agentteam findings <ID> [--open] [--severity blocker,major]
+```
+汇总工作项中所有制品的发现项：ID、所在制品、严重级、状态、位置、摘要、link。
+
+### gate
+```
+agentteam gate request <ID> <gate>
+agentteam gate record  <ID> <gate> --decision approved|rejected --approver NAME --quote TEXT
+```
+- `request`：生成或更新 `gates/<gate>.md`，`artifacts` 填入该闸门所审制品的当前版本，`decision = "pending"`；打印给人看的一页摘要（闸门名、被审制品与版本、接手验收结论、未关闭发现项数、人需要做什么——chat 闸门：在对话中回复"批准/驳回 + 理由"；platform 闸门：去代码托管平台亲自批准 PR / 触发部署）。
+- `record`：写入决定、审批人、原话、时间。platform 闸门 approver 必须以 `platform:` 开头。被审制品版本与 request 时不一致则拒绝（需重新 request）。
+
+### scope
+```
+agentteam scope --role ROLE [--staged | --range A..B | FILES...]
+```
+按 `.agent-team/role-scopes.toml` 检查文件是否都在该角色写范围内（`[common]` + `[scopes.<role>]`，减去 `deny`）。越界文件逐个列出，退出 1。
+
+### commit-msg
+```
+agentteam commit-msg <消息文件>
+```
+供 `commit-msg` 钩子调用：
+1. 首行符合 `<type>(<scope>)?: <summary>`，type 合法，长度 ≤72（merge / revert 自动生成的消息放行）
+2. `team.toml` `git.require_trailers` 中的 trailer 齐全；`Role` 为合法角色 ID；`Work-Item` 为 `none` 或合法 ID 格式
+3. 对暂存文件执行 `scope --role <Role> --staged`
+
+### secrets
+```
+agentteam secrets [--staged | --range A..B | FILES...]
+```
+扫描密钥：已安装 gitleaks 时调用 gitleaks，否则用内置规则（AWS key、私钥头、GitHub/GitLab token、Slack token、通用 `api_key|secret|password = "..."` 高熵值、`.env` 文件本身等）。命中则列出文件与行号，退出 1。支持 `.agent-team/baseline/secrets-allow.txt` 中的豁免（每行 `路径:行内容哈希`）。
+
+### guard
+```
+agentteam guard --range BASE..HEAD
+```
+CI 用：对范围内每个非 merge 提交执行 commit-msg 规则（含该提交改动文件的角色范围检查）；对整个范围执行 secrets；对范围内改动过的工作项执行 validate。汇总后退出。
+
+### board
+```
+agentteam board [--write] [--json]
+```
+- 收集工作区 `docs/work/*/status.md` 与所有本地 `wi/*`、`hotfix/*` 分支上的 `status.md`（`git show <branch>:<path>`），同一 ID 取 `updated` 最新的一份。
+- 输出 Markdown：
+  1. **待我处理**：`holder = human`；`gates/*.md` 中 `decision = pending`；`blocked` 超过 `blocked_escalate_hours`；`state = reported` 的 bug（待分诊）
+  2. 按状态分组的在途工作项表（ID、标题、类型、级别、优先级、持球、分支、更新时间、停留时长，超过 `stale_hours` 标 ⚠️）
+  3. WIP：活跃项数 vs `wip_limit`
+  4. 最近关闭
+- `hide_security_details = true` 时，带 `sensitive = true` 的 bug 标题替换为"安全问题（严重级）"。
+- `--write` 写入 `[board].output`；`--json` 输出供同步脚本使用。
+
+### ledger
+```
+agentteam ledger <ID> [--write]
+```
+从状态历史计算各状态停留时长，统计返工轮次、各制品发现项数（按严重级）、闸门审批记录，生成"阶段耗时"等数据块；`--write` 时替换 `ledger.md` 中 `<!-- agentteam:ledger:start -->` 与 `<!-- agentteam:ledger:end -->` 之间的内容。
+
+### doctor
+```
+agentteam doctor
+```
+检查：Python 版本；git 可用；`.agent-team/team.toml` 可解析且字段合法（角色、闸门、级别）；`team.toml` 的 `framework` 版本与 kit `VERSION` 的 MAJOR 一致（不一致 = 错误，MINOR/PATCH 不一致 = 警告）；`core.hooksPath` 已设置为 `.githooks`；契约自检（每个制品模板存在且包含全部必需章节，consumers 的角色都存在，states.toml 中引用的制品与闸门都在契约中定义）。
+
+### next-id
+```
+agentteam next-id <req|bug|debt|inc>
+```

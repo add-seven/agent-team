@@ -1,0 +1,260 @@
+# agent-team 状态机：唯一权威
+# 状态只能经 `agentteam transition <ID> <to> --by <role> --reason "..."` 变更。
+# 脚本按 requires 逐条检查，全部通过才写入 status.md 并追加状态历史。
+#
+# 检查项 DSL（不适用的制品/闸门自动视为通过）：
+#   exists:<artifact>                     制品文件存在
+#   artifact_valid:<artifact>             头部字段、必需章节、占位符检查通过
+#   artifact_ready:<artifact>             status ∈ {in_review, approved}，且证据（如要求）齐全、退出码为 0
+#   artifact_approved:<artifact>          status = approved
+#   handoff_ready:<artifact>              所有适用接手方 verdict = ready，且 target_version 等于该制品当前版本
+#   gate_approved:<gate>                  闸门适用时，gates/<gate>.md decision = approved 且被审批制品版本未变
+#   not_stale:<artifact>                  制品 inputs 中引用的版本都是上游当前版本
+#   findings_closed:<sev>[,<sev>]         所有制品中该严重级的发现项都已关闭
+#   findings_linked                       所有 deferred 发现项都有 link
+#   evidence_covers:<artifact>:<cmd>[,..] 证据中包含 team.toml [commands] 中这些命令（命令为空则跳过）且退出码为 0
+#   verifying_done                        [verifying] 中每项为 approved，或该项不适用且为 na
+#   field:<dotted.path>                   status.md 中该字段非空
+#   bug_regression                        bug.md 头部 regression_before_exit ≠ 0 且 regression_after_exit = 0
+#
+# 效果（effects）：
+#   holder=<role>                         设置当前持球角色
+#   inc:<rounds.key>                      计数器加 1
+#   reset_verifying                       验证各方重置为 pending（不适用的设为 na）
+#   set:<dotted.path>=<value>             设置字段
+
+version = "0.1.0"
+
+# ---------------------------------------------------------------------------
+# 通用旁路状态（所有类型共享）
+# ---------------------------------------------------------------------------
+[side]
+states = ["blocked", "on_hold", "cancelled"]
+
+[[side.transitions]]
+from = "*"
+to = "blocked"
+requires = ["field:blocked.reason", "field:blocked.unblock_by"]
+effects = ["remember_resume"]
+
+[[side.transitions]]
+from = "*"
+to = "on_hold"
+requires = []
+effects = ["remember_resume"]
+
+[[side.transitions]]
+from = "blocked"
+to = "@resume"
+requires = []
+effects = ["clear_blocked"]
+
+[[side.transitions]]
+from = "on_hold"
+to = "@resume"
+requires = []
+effects = ["clear_blocked"]
+
+[[side.transitions]]
+from = "*"
+to = "cancelled"
+requires = []
+effects = []
+
+# ---------------------------------------------------------------------------
+# 需求 / 技术债
+# ---------------------------------------------------------------------------
+[req]
+applies_to = ["req", "debt"]
+initial = "triaged"
+terminal = ["closed", "cancelled"]
+states = ["triaged", "defining", "designing", "implementing", "verifying", "merge_gate", "releasing", "released", "closed"]
+
+[[req.transitions]]
+from = "triaged"
+to = "defining"
+tiers = ["M", "L"]
+requires = ["field:title", "field:tier"]
+effects = ["holder=pm"]
+
+[[req.transitions]]
+from = "triaged"
+to = "implementing"
+tiers = ["S"]
+requires = ["field:title", "field:tier"]
+effects = ["holder=dev"]
+
+[[req.transitions]]
+from = "defining"
+to = "designing"
+tiers = ["M", "L"]
+requires = ["artifact_valid:prd", "artifact_approved:prd", "handoff_ready:prd", "gate_approved:prd"]
+effects = ["holder=architect"]
+
+[[req.transitions]]
+from = "designing"
+to = "implementing"
+tiers = ["M", "L"]
+requires = [
+  "artifact_valid:design", "artifact_approved:design", "not_stale:design", "handoff_ready:design", "gate_approved:adr",
+  "artifact_valid:ui-spec", "artifact_approved:ui-spec", "not_stale:ui-spec", "handoff_ready:ui-spec", "gate_approved:ui",
+]
+effects = ["holder=dev"]
+
+[[req.transitions]]
+from = "implementing"
+to = "verifying"
+requires = ["artifact_valid:impl-notes", "artifact_ready:impl-notes", "evidence_covers:impl-notes:lint,typecheck,test", "not_stale:impl-notes"]
+effects = ["holder=reviewer", "reset_verifying"]
+
+[[req.transitions]]
+from = "verifying"
+to = "implementing"
+requires = []
+effects = ["holder=dev", "inc:rounds.rework"]
+
+[[req.transitions]]
+from = "verifying"
+to = "merge_gate"
+requires = [
+  "artifact_valid:review", "artifact_approved:review",
+  "artifact_valid:test-report", "artifact_approved:test-report",
+  "artifact_valid:security", "artifact_approved:security",
+  "findings_closed:blocker,major", "findings_linked", "verifying_done",
+]
+effects = ["holder=human"]
+
+[[req.transitions]]
+from = "merge_gate"
+to = "releasing"
+requires = ["gate_approved:merge"]
+effects = ["holder=devops"]
+
+[[req.transitions]]
+from = "releasing"
+to = "released"
+requires = ["artifact_valid:release", "artifact_approved:release", "gate_approved:prod"]
+effects = ["holder=cto"]
+
+[[req.transitions]]
+from = "released"
+to = "closed"
+requires = ["artifact_valid:ledger", "findings_linked"]
+effects = ["holder=none"]
+
+# 回退上游：发现是需求 / 设计问题
+[[req.transitions]]
+from = "designing"
+to = "defining"
+tiers = ["M", "L"]
+requires = []
+effects = ["holder=pm", "inc:rounds.rework"]
+
+[[req.transitions]]
+from = "implementing"
+to = "designing"
+tiers = ["M", "L"]
+requires = []
+effects = ["holder=architect", "inc:rounds.rework"]
+
+[[req.transitions]]
+from = "implementing"
+to = "defining"
+tiers = ["M", "L"]
+requires = []
+effects = ["holder=pm", "inc:rounds.rework"]
+
+# ---------------------------------------------------------------------------
+# 缺陷
+# ---------------------------------------------------------------------------
+[bug]
+applies_to = ["bug"]
+initial = "reported"
+terminal = ["closed", "rejected", "cancelled"]
+states = ["reported", "needs_info", "rejected", "triaged", "fixing", "verifying", "closed"]
+
+[[bug.transitions]]
+from = "reported"
+to = "triaged"
+requires = ["exists:bug", "field:severity", "field:priority", "field:tier"]
+effects = ["holder=cto"]
+
+[[bug.transitions]]
+from = "reported"
+to = "needs_info"
+requires = []
+effects = ["holder=human"]
+
+[[bug.transitions]]
+from = "needs_info"
+to = "reported"
+requires = []
+effects = ["holder=qa"]
+
+[[bug.transitions]]
+from = "reported"
+to = "rejected"
+requires = []
+effects = ["holder=none"]
+
+[[bug.transitions]]
+from = "triaged"
+to = "fixing"
+requires = []
+effects = ["holder=dev"]
+
+[[bug.transitions]]
+from = "fixing"
+to = "verifying"
+requires = ["artifact_valid:impl-notes", "artifact_ready:impl-notes", "evidence_covers:impl-notes:lint,typecheck,test", "bug_regression"]
+effects = ["holder=reviewer", "reset_verifying"]
+
+[[bug.transitions]]
+from = "verifying"
+to = "fixing"
+requires = []
+effects = ["holder=dev", "inc:rounds.rework"]
+
+[[bug.transitions]]
+from = "verifying"
+to = "closed"
+requires = [
+  "artifact_valid:bug", "artifact_approved:bug",
+  "artifact_approved:review", "artifact_approved:test-report", "artifact_approved:security",
+  "findings_closed:blocker,major", "findings_linked", "verifying_done",
+  "gate_approved:merge", "field:escaped_from",
+]
+effects = ["holder=none"]
+
+[[bug.transitions]]
+from = "closed"
+to = "fixing"
+requires = []
+effects = ["holder=dev", "inc:rounds.reopen"]
+
+# ---------------------------------------------------------------------------
+# 线上事故
+# ---------------------------------------------------------------------------
+[inc]
+applies_to = ["inc"]
+initial = "open"
+terminal = ["closed", "cancelled"]
+states = ["open", "mitigated", "postmortem", "closed"]
+
+[[inc.transitions]]
+from = "open"
+to = "mitigated"
+requires = ["exists:incident"]
+effects = ["holder=devops"]
+
+[[inc.transitions]]
+from = "mitigated"
+to = "postmortem"
+requires = []
+effects = ["holder=cto"]
+
+[[inc.transitions]]
+from = "postmortem"
+to = "closed"
+requires = ["artifact_valid:incident", "artifact_approved:incident"]
+effects = ["holder=none"]

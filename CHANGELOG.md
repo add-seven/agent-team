@@ -1,0 +1,18 @@
+# Changelog
+
+本文件记录 `agent-team` 框架的演进，遵循语义化版本（SemVer）：
+- **MAJOR**：契约不兼容（如 `contracts.toml` 字段变更、制品必需章节变更、目录结构调整）；必须附带 `migrations/vX-to-vY.md`。
+- **MINOR**：向后兼容的新增能力（新角色、新工作流、新检查项、新 CLI 命令）。
+- **PATCH**：措辞优化、经验条目（`lessons.md`）、校准样例、bug 修复。
+
+## [0.1.0] - 2026-11-30
+
+### Added
+- 完整的 9 角色定义体系（`roles/{cto,pm,architect,ui,dev,reviewer,qa,security,devops}/`），每角色含 `role.md`、`standards.md`、1 个好样例 + 2 个反例、`lessons.md`。
+- 单一权威契约 `workflows/contracts.toml` 与状态机 `workflows/states.toml`，以及约定文档 `CONVENTIONS.md`。
+- 完整流程文档：S/M/L 分级与流程、分诊、新项目启动（bootstrap）、旧项目接入（onboarding）、人工闸门、返工与升级、worktree 并行、L 级评审会、Git 规范、缺陷与热修、节奏控制、Penpot UI 流程、记忆层与经验回流、度量与基准。
+- 接手标准（`checklists/ready/`）、产出方自检（`checklists/done/`）与对抗式检查清单（review / security / qa-blackbox / release）。
+- 全部工作项制品模板、交接模板与项目初始化模板。
+- 零依赖 Python 3.11+ CLI（`scripts/agentteam.py`），涵盖初始化、升级、建单、脚手架、校验、状态迁移、闸门、写权限检查、提交检查、密钥扫描、CI 守卫、看板、台账、自检。
+- Git 钩子模板（`pre-commit`、`commit-msg`、`pre-push`）与 GitHub Actions 模板（`ci.yml`、`agent-guard.yml`）。
+- 3 个基准回归场景（`benchmarks/`）。
