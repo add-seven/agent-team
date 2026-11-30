@@ -5,6 +5,11 @@
 - **MINOR**：向后兼容的新增能力（新角色、新工作流、新检查项、新 CLI 命令）。
 - **PATCH**：措辞优化、经验条目（`lessons.md`）、校准样例、bug 修复。
 
+## [0.1.5] - 2026-11-30
+
+### Changed
+- `templates/project/agent-team/team.toml` 中的 `[models]` 与 `[role_models]` 默认改为空（保留注释示例），新项目默认继承当前宿主模型，按需取消注释启用分角色模型路由。
+
 ## [0.1.4] - 2026-11-30
 
 ### Added
