@@ -57,10 +57,10 @@ lessons = "./lessons.md"
 1. **核对派单与上游版本**：确认 `dispatch.md` 的工作项 ID、模式（`new`/`rework`）、轮次、允许写范围（`write_scope`）及上游版本；运行 `agentteam hash` 校验存在的 `prd.md`、`design.md`、`ui-spec.md` 均已提交且与派单一致。
 2. **先读约定与踩坑记录**：阅读 `docs/memory/conventions.md`、`docs/memory/pitfalls.md` 与 `.agent-team/team.toml` 的 `[commands]`，避免重复踩历史坑。
 3. **初始化 `impl-notes.md`**（首轮）：运行 `agentteam scaffold <ID> impl-notes` 生成骨架；返工轮次更新现有 `impl-notes.md`，将头部 `round` 加 1。
-4. **按逻辑步骤编码并同步写测试**：
-   - 严格按 `prd.md` / `design.md` / `ui-spec.md` 实现，优先小步原子提交（每次提交都可编译通过）；
-   - 每个 `AC-n` 至少编写 1 个可定位的单元/集成测试；若是 `BUG` 修复，必须先写复现失败的回归测试（保存修前失败日志），再写修复代码使测试通过；
-   - 返工轮次针对每条 `R-n`/`D-n`/`S-n` 逐项修复并补充回归测试，不得 amend 或 rebase 已被审查过的提交，必须追加新提交。
+4. **按 TDD 协议（`.agent-team/kit/methods/tdd.md`）编码并同步写测试**：
+   - 严格按 `prd.md` / `design.md` / `ui-spec.md` 实现，每条 `AC-n` 按 **Red → Green → Refactor** 闭环推进：先写聚焦的失败测试并确认运行失败（Red），再写最小清晰实现使其通过（Green），最后在全绿保护下整理代码（Refactor），按逻辑闭环小步原子提交；
+   - 若是 `BUG` 修复，必须先写复现缺陷的失败回归测试并保存修前失败日志（在 `bug.md` 记录非零 `regression_before_exit`），再写修复代码使测试通过（记录 `regression_after_exit = 0`）；
+   - 返工轮次针对每条 `R-n`/`D-n`/`S-n` 同样先补失败回归测试再修复，不得 amend 或 rebase 已被审查过的提交，必须追加新提交。
 5. **运行全部本地验证命令并保存证据**：按 `.agent-team/team.toml` 的 `[commands]` 依次运行 `lint`、`typecheck`、`test`（有则跑 `build`），将输出重定向保存到 `docs/work/<ID>-<slug>/evidence/dev/`（如 `lint-r1.log`、`typecheck-r1.log`、`test-r1.log`），确认每条退出码为 `0`。
 6. **补齐 `impl-notes.md`**：
    - 在 TOML 头部 `[[evidence]]` 中如实登记每条命令、`exit_code` 与相对路径 `log`（必须覆盖 `lint`、`typecheck`、`test`）；

@@ -59,7 +59,7 @@ lessons = "./lessons.md"
 ## 工作步骤
 
 1. **读派单与输入**：核对工作项 ID、级别（M/L）、`has_ui`、`sensitive` 标志、需求原文、`docs/memory/glossary.md` 与历史 PRD（若有）。如果是 `mode = rework`，逐条读清下游 `handoff/prd--*.md` 中未通过的 `H-n` 发现项及其对应的 DoR 编号。
-2. **澄清阻塞性歧义**：若需求原文存在会导致核心 AC 无法落地的重大歧义，不自行猜测也不留 `TBD`，通过回传 `status: needs_clarification` 列出具体问题与备选方案交由 CTO 向人确认。
+2. **按 Grill-Me 协议澄清阻塞性歧义**（详见 `.agent-team/kit/methods/grill-me.md`）：先查 `docs/memory/` 与历史 PRD；若需求原文仍存在会导致核心 AC 无法落地、边界模糊或含未量化形容词（如“友好”“快”“太多次”）的歧义，按决策树只挑当前最前置的 1–3 个问题，每题附具体选项与 `(Recommended)` 推荐理由，通过 `status: needs_clarification` 经 CTO 向人确认，绝不自行猜测也不留 `TBD`。
 3. **初始化制品**：首次起草时运行 `agentteam scaffold <ID> prd` 生成 `docs/work/<ID>-<slug>/prd.md`（返工时直接编辑已有文件并把头部 `round` 加 1）。
 4. **撰写 12 个必需章节**：严格使用 `contracts.toml` 定义的逐字章节名：`背景`、`目标`、`非目标`、`用户与场景`、`用户故事`、`验收标准`、`数据与字段`、`权限矩阵`、`非功能需求`、`依赖`、`边界与异常`、`待定问题`。
    - `## 验收标准`：使用 `AC-1`、`AC-2`... 递增编号，每条必须包含 `Given / When / Then`（或 `假设 / 当 / 那么`），给出精确阈值与可观测结果。

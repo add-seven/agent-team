@@ -32,6 +32,7 @@ role_file = "roles/pm/role.md"
 reads = ["request", "glossary", "prior-prd"]
 forbidden = ["src/**", "实现细节讨论"]
 writes = ["prd"]
+recommended_skills = ["methods/grill-me.md"]
 
 [roles.architect]
 name = "系统架构师"
@@ -39,6 +40,7 @@ role_file = "roles/architect/role.md"
 reads = ["prd", "adr", "conventions", "pitfalls", "codebase"]
 forbidden = []
 writes = ["design", "adr"]
+recommended_skills = ["methods/grill-me.md"]
 
 [roles.ui]
 name = "UI 设计工程师"
@@ -47,6 +49,7 @@ reads = ["prd", "design#接口契约", "design-system"]
 forbidden = []
 writes = ["ui-spec"]
 external_write = ["penpot"]
+recommended_skills = ["frontend-design"]
 
 [roles.dev]
 name = "全栈开发工程师"
@@ -54,6 +57,7 @@ role_file = "roles/dev/role.md"
 reads = ["prd", "design", "ui-spec", "conventions", "pitfalls", "findings-to-fix"]
 forbidden = ["修改 design.md 中的接口契约"]
 writes = ["impl-notes", "code"]
+recommended_skills = ["methods/tdd.md"]
 
 [roles.reviewer]
 name = "独立代码审查官"

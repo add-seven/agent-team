@@ -72,6 +72,11 @@ def _copy_kit(kit_root: Path, dest_kit: Path) -> None:
         if src_tpl.is_dir():
             shutil.copytree(src_tpl, dest_kit / "templates" / sub)
 
+    # methods/
+    src_methods = kit_root / "methods"
+    if src_methods.is_dir():
+        shutil.copytree(src_methods, dest_kit / "methods")
+
     # VERSION
     src_ver = kit_root / "VERSION"
     if src_ver.is_file():
@@ -290,6 +295,14 @@ def cmd_doctor(ctx: AppContext, args: Any) -> int:
                 bad_g = [g for g in glist if g not in valid_gates]
                 if bad_g:
                     t_errs.append(f"{tier} 级包含未知闸门: {', '.join(bad_g)}")
+            for srole, slist in team_data.get("role_skills", {}).items():
+                if srole not in valid_roles:
+                    t_errs.append(f"role_skills 包含未知角色: {srole}")
+                elif isinstance(slist, list):
+                    for sitem in slist:
+                        if isinstance(sitem, str) and sitem.startswith("methods/"):
+                            if not (ctx.kit_root / sitem).is_file():
+                                t_errs.append(f"role_skills.{srole} 引用的方法论文件不存在: {sitem}")
             if t_errs:
                 results.append(CheckResult("fail", "team.toml 字段", "; ".join(t_errs)))
             else:

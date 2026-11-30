@@ -49,8 +49,8 @@ python3 .agent-team/kit/scripts/agentteam.py <命令> ...
 
 每次派单 = 启动一个**上下文隔离**的子 Agent，提示词由三部分组成：
 
-1. **角色本体**：`<FW>/roles/<role>/role.md` 全文 + `standards.md` 全文 + 项目覆盖 `<repo>/.agent-team/overrides/<role>.md`（若存在）+ 项目级经验 `<repo>/docs/memory/roles/<role>.md`（若存在）
-2. **派单单**：按 `<KIT>/templates/handoff/dispatch.md` 填写——工作项、模式（new / rework）、轮次、输入制品（带 `agentteam hash` 得到的版本）、输出、写范围、完成判据、预算、禁看内容、需要的检查清单
+1. **角色本体**：`<FW>/roles/<role>/role.md` 全文 + `standards.md` 全文 + 项目覆盖 `<repo>/.agent-team/overrides/<role>.md`（若存在）+ 项目级经验 `<repo>/docs/memory/roles/<role>.md`（若存在）+ 本角色在 `team.toml [role_skills]` 中挂载的方法论协议（如 `<KIT>/methods/grill-me.md`、`<KIT>/methods/tdd.md`）
+2. **派单单**：按 `<KIT>/templates/handoff/dispatch.md` 填写——工作项、模式（new / rework）、轮次、输入制品（带 `agentteam hash` 得到的版本）、输出、写范围、完成判据、预算、禁看内容、需要的检查清单、`allowed_skills`（取自 `team.toml [role_skills][role]`）
 3. **固定尾注**：
    - 只读派单列出的输入，不读禁看内容（contracts.toml `forbidden`）
    - 用 `agentteam scaffold` 创建制品；完成后 `agentteam validate <ID>`

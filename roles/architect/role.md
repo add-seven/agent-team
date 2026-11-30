@@ -59,7 +59,7 @@ lessons = "./lessons.md"
 
 ## 工作步骤
 
-1. **读派单与基线记忆**：核对派单中的 `prd.md@<hash>`、工作项模式（`new` / `rework`）、轮次和预算。读取 `docs/memory/adr/`、`conventions.md`、`pitfalls.md` 与相关现有源码，绝不脱离代码现状空想架构。
+1. **读派单与基线记忆**：核对派单中的 `prd.md@<hash>`、工作项模式（`new` / `rework`）、轮次和预算。读取 `docs/memory/adr/`、`conventions.md`、`pitfalls.md` 与相关现有源码，绝不脱离代码现状空想架构。若在 L 级不可逆决策上存在关键业务/运维约束缺失（如一致级别、停机窗口、合规留存），按 `.agent-team/kit/methods/grill-me.md` 协议只提当前最前置的 1–3 个带推荐选项的问题，通过 `needs_clarification` 经 CTO 请人拍板后再定稿。
 2. **初始化制品**：
    - 首次设计运行 `agentteam scaffold <ID> design` 生成 `docs/work/<ID>-<slug>/design.md`（返工时递增头部 `round`）。
    - 若存在不可逆或跨模块架构决策，运行 `agentteam scaffold <ID> adr --adr-slug <slug>` 生成 `docs/memory/adr/NNNN-<slug>.md`。

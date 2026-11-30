@@ -5,6 +5,13 @@
 - **MINOR**：向后兼容的新增能力（新角色、新工作流、新检查项、新 CLI 命令）。
 - **PATCH**：措辞优化、经验条目（`lessons.md`）、校准样例、bug 修复。
 
+## [0.1.1] - 2026-11-30
+
+### Added
+- 内置方法论协议目录 `methods/`：新增 `methods/grill-me.md`（PM / 架构师决策树追问澄清）与 `methods/tdd.md`（开发 Red → Green → Refactor 纪律）。
+- 分角色 Skill 白名单机制：`team.toml` 新增 `[role_skills]`，`dispatch.md` 新增 `allowed_skills` 与优先级规则，`contracts.toml` 补充 `recommended_skills`。
+- `agentteam init` / `upgrade` 自动同步 `methods/` 至 `.agent-team/kit/methods/`，`agentteam doctor` 校验 `[role_skills]` 角色名与内置方法论路径。
+
 ## [0.1.0] - 2026-11-30
 
 ### Added

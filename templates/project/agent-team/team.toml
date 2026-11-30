@@ -47,6 +47,20 @@ sensitive = [
 [roles]
 enabled = ["cto", "pm", "architect", "ui", "dev", "reviewer", "qa", "security", "devops"]
 
+[role_skills]
+# 按角色白名单挂载方法论协议（相对 .agent-team/kit/ 的 methods/*.md）或宿主已安装的外部 Skill 名。
+# 优先级：外部/方法论 Skill 只指导思考与动手技法；目录、制品、Git、状态、写范围一律以 agent-team 契约为准。
+# 禁止在此挂载会接管全局流程或 Git 分支/提交的外部编排类 Skill。
+cto = []
+pm = ["methods/grill-me.md"]
+architect = ["methods/grill-me.md"]
+ui = ["frontend-design"]
+dev = ["methods/tdd.md"]
+reviewer = []
+qa = []
+security = []
+devops = []
+
 [gates]
 S = ["merge"]
 M = ["prd", "ui", "merge"]
