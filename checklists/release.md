@@ -35,4 +35,4 @@
 - [ ] **REL-11（发布窗口与灰度策略）**：确认发布避开业务高峰（或按灰度/金丝雀分批放量），必要时已通知相关方。
 - [ ] **REL-12（监控与告警就绪）**：新增接口、队列或核心指标已接入监控面板与告警规则，日志采集正常且无敏感字段泄露。
 - [ ] **REL-13（上线后冒烟验证）**：生产部署完成后 5–15 分钟内，按 `release.md#上线后验证` 完成只读/低风险冒烟验证并观察错误率、延迟与核心业务指标平稳，将验证结果记录到 `evidence/devops/`。
-- [ ] **REL-14（记录平台闸门与收尾）**：通知 `cto` 执行 `agentteam gate record <ID> prod --decision approved --approver "platform:<人名>" --quote "..."` 并推进至 `released`。
+- [ ] **REL-14（记录平台闸门与收尾）**：通知 `cto` 执行 `agentteam gate record <ID> prod --decision approved --approver "platform:<人名>" --quote "..."` 并登记发布结果。工作项仍处于 `releasing` 时，可同步推进至 `released`。

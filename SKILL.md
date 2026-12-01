@@ -81,15 +81,16 @@ python3 .agent-team/kit/scripts/agentteam.py <命令> ...
 - 根因在需求或设计：回退到 `defining` / `designing`，下游制品因版本变化自动过期
 - 同一问题超过 `max_rework_rounds`、角色间冲突、预算超限：**停下来请人裁决**，给出各方立场与你的建议
 
-## 7. 合并、发布、关闭
+## 7. 合并、关闭与发布
 
 项目启用 `[execution_gates]` 时，按 [执行门禁](workflows/gates.md#23-执行门禁候选合并与生产产物) 绑定验证证据。受控合并或部署入口必须执行相应的 `verify-merge` 或 `verify-release`，并在失败时阻断操作。人批准执行，CTO 核对结果并补记状态。GitHub 推送与接入按项目授权选择。
 
 1. 核对审查/QA/安全均 approved、无未关闭的 blocker/major、deferred 都已链接 BUG/DEBT。启用候选门禁时先进行只读校验，合并后登记 `verifying → merge_gate` 的状态迁移。其他项目可在批准前登记迁移。
 2. 将候选交给受控合并入口，请人批准合并。项目使用远端且已授权时，CTO 推送分支并创建 PR，推送前设置 `AGENT_TEAM_ROLE=cto`。
-3. M/L 级：派 DevOps 写 `release.md`；若当前级别在 `team.toml [gates]` 中启用了 `prod`（默认 L 级），过 prod 闸门（platform）
+3. 确认实际合并结果，记录合并提交或 PR。工作项可在归档后从 `merge_gate` 直接关闭。已有 `releasing` 或 `released` 的工作项可在归档后关闭。
 4. 关闭前：`agentteam ledger <ID> --write`，补写复盘；把新 ADR、新坑、角色经验提升到 `docs/memory/`，并审核本工作项产生的角色技能草案（`docs/memory/skills/<role>/*.md`，经人确认后激活并登记到 `team.toml [role_skills]`，详见 `workflows/memory.md`）
 5. `agentteam transition <ID> closed ...`，`agentteam board --write`；若项目采用独立状态分支（`team.toml [state].mode = "branch"`），直接执行 `agentteam state push` 同步 `agent-team/state`，无需再为结项创建二次业务分支或二次 PR
+6. 按项目排期安排生产发布。M/L 级需要发布时，由 DevOps 准备 `release.md`，执行适用的 `prod` 平台审批、部署和上线验证。工作项已关闭时，发布结果登记在发布记录中。
 
 ## 8. 会话收尾（每次都做）
 

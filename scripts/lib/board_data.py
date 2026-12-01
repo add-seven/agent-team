@@ -77,6 +77,8 @@ _STATE_LABELS = {
     "cancelled": "已取消",
 }
 
+_RELEASE_STATES = ("releasing", "released")
+
 
 class _WorkItemSource:
     """统一封装 worktree 目录或 git 分支上的工作项文件读取（可选叠加独立状态分支的 status/gates/ledger）。"""
@@ -214,8 +216,8 @@ def _compute_durations(history: list[dict[str, Any]], now_dt: datetime) -> tuple
 def _lifecycle_sequence(wi_type: str, wi_tier: str) -> list[str]:
     if wi_type in ("req", "debt"):
         if wi_tier == "S":
-            return ["triaged", "implementing", "verifying", "merge_gate", "releasing", "released", "closed"]
-        return ["triaged", "defining", "designing", "implementing", "verifying", "merge_gate", "releasing", "released", "closed"]
+            return ["triaged", "implementing", "verifying", "merge_gate", "closed"]
+        return ["triaged", "defining", "designing", "implementing", "verifying", "merge_gate", "closed"]
     if wi_type == "bug":
         return ["reported", "triaged", "fixing", "verifying", "closed"]
     if wi_type == "inc":
@@ -233,6 +235,9 @@ def _build_lifecycle_steps(
 ) -> list[dict[str, Any]]:
     seq = _lifecycle_sequence(wi_type, wi_tier)
     visited = {r["to"] for r in history}
+    if wi_type in ("req", "debt"):
+        release_steps = [step for step in _RELEASE_STATES if step in visited or step in (cur_state, resume_to)]
+        seq[-1:-1] = release_steps
     paused = cur_state in ("blocked", "on_hold")
     anchor = cur_state
     if paused:
@@ -662,6 +667,9 @@ def _build_rich_item(
     wi_tier = str(d.get("tier", "M"))
     priority = str(d.get("priority", "P1"))
     state = str(d.get("state", ""))
+    release_active = state in _RELEASE_STATES or (
+        state in ("blocked", "on_hold") and get_nested(d, "blocked.resume_to", "") in _RELEASE_STATES
+    )
     holder = str(d.get("holder", ""))
     sensitive = bool(d.get("sensitive", False))
     has_ui = bool(d.get("has_ui", False))
@@ -762,6 +770,8 @@ def _build_rich_item(
         if not fname:
             continue
         exists = src.exists(fname)
+        if aid == "release" and not exists and not release_active:
+            continue
         art_status = "missing"
         art_round = 0
         art_inputs: list[str] = []
@@ -898,6 +908,8 @@ def _build_rich_item(
     pending_gates: list[str] = []
     gate_ids_ordered: list[str] = []
     for gid in contracts.get("gates", {}).keys():
+        if gid == "prod" and not release_active:
+            continue  # 已有生产审批记录仍由下方文件列表收集。
         if is_gate_applicable(gid, d, contracts, team):
             gate_ids_ordered.append(gid)
     for rel_f in src.list_rel_files():

@@ -11,7 +11,7 @@
 - **`wi/<ID>-<slug>--<part>`**：并行开发子分支（见 `workflows/parallel.md`），经独立 worktree 开发后由 `cto` 以 `--no-ff` 合回 `wi/<ID>-<slug>`。
 - **`hotfix/<ID>-<slug>`**：P0 线上紧急缺陷分支（如 `hotfix/BUG-0007-token-expiry`），从 `main` 切出，修复验证后走 PR 合入 `main`。
 - **`agent-team/state`**（独立状态分支，默认由 `team.toml [state].mode = "branch"` 启用）：无工作树孤立分支，作为全局唯一的状态真相源，统一存储 `work/<ID>-<slug>/status.md`、`gates/*.md`、`ledger.md`。业务分支只保留代码、制品、证据与静态 `meta.toml`，**状态不再随切分支漂移，PR 合入主干后也无需再开 `closeout` 分支或第二个 PR 来写 `closed`**；通过 `agentteam state pull / push` 与远端同步。
-- **合并后清理**：PR 合入 `main` 后，由 `cto`（或平台自动化）在合并提交上打 tag `wi/<ID>`（如 `wi/REQ-0001`），随后删除已合并的工作分支，并直接在 `agent-team/state` 完成 `releasing → released → closed` 结项与 `agentteam state push`。
+- **合并后清理**：PR 合入 `main` 后，由 `cto`（或平台自动化）在合并提交上打 tag `wi/<ID>`（如 `wi/REQ-0001`），随后删除已合并的工作分支，并直接在 `agent-team/state` 完成 `merge_gate → closed` 结项与 `agentteam state push`。
 
 ---
 

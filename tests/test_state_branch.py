@@ -177,8 +177,6 @@ class TestStateBranch(RepoTestCase):
             "--decision", "approved", "--approver", "platform:alice", "--quote", "PR #8 merged",
         ])
         self.assertEqual(code, 0, out)
-        self.assertEqual(run_cli(["--repo", str(self.repo), "transition", "REQ-0001", "releasing", "--by", "cto", "--reason", "PR 已合入"])[0], 0)
-        self.assertEqual(run_cli(["--repo", str(self.repo), "transition", "REQ-0001", "released", "--by", "cto", "--reason", "S 级发布确认"])[0], 0)
         self.assertEqual(run_cli(["--repo", str(self.repo), "ledger", "REQ-0001", "--write"])[0], 0)
         code, out, _ = run_cli(["--repo", str(self.repo), "transition", "REQ-0001", "closed", "--by", "cto", "--reason", "结项归档"])
         self.assertEqual(code, 0, out)
@@ -230,7 +228,7 @@ class TestStateBranch(RepoTestCase):
 
         code, out, _ = run_cli(["--repo", str(self.repo), "state", "log", "REQ-0001"])
         self.assertEqual(code, 0, out)
-        self.assertIn("transition released -> closed", out)
+        self.assertIn("transition merge_gate -> closed", out)
 
     def test_state_set_whitelist_and_rejects_direct_state(self) -> None:
         self._enable_branch_mode()

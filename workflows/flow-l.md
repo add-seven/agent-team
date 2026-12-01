@@ -1,9 +1,9 @@
 # L 级变更流程（Flow-L）
 
-适用于新子系统、核心架构演进、数据库迁移、鉴权/支付等高风险或跨多域的重大变更。全员参与，走满全部 5 道人工闸门（`has_ui = false` 时跳过 `ui` 闸门）。
+适用于新子系统、核心架构演进、数据库迁移、鉴权/支付等高风险或跨多域的重大变更。全员参与，结项前通过适用的需求、架构、界面和合并闸门。
 
 - **参与角色**：全员（`cto`、`pm`、`architect`、`ui`、`dev`、`reviewer`、`qa`、`security`、`devops`、`human`）
-- **人工闸门**：`prd`（对话）、`adr`（对话）、`ui`（对话，`has_ui = true` 时）、`merge`（平台）、`prod`（平台）
+- **人工闸门**：`prd`（对话）、`adr`（对话）、`ui`（对话，`has_ui = true` 时）、`merge`（平台）。生产部署时走 `prod`（平台）
 - **特殊机制**：关键技术/风险决策可召开 L 级评审会（见 `workflows/council.md`）；满足条件时实现阶段可按 `design.md` 拆分并行开发（见 `workflows/parallel.md`）。
 
 ---
@@ -22,9 +22,7 @@ flowchart LR
   IMP -->|"需求问题回退"| DEF
   DES -->|"需求问题回退"| DEF
   VER -->|"全部 approved<br/>transition merge_gate"| MG["merge_gate<br/>(human 平台批 PR)"]
-  MG -->|"gate record merge<br/>transition releasing"| REL["releasing<br/>(devops -> release.md<br/>预发演练回滚 + prod 闸门)"]
-  REL -->|"gate record prod<br/>transition released"| RD["released<br/>(cto)"]
-  RD -->|"ledger + memory 提升<br/>transition closed"| CL["closed"]
+  MG -->|"确认合并 + ledger + 归档<br/>transition closed"| CL["closed"]
 ```
 
 ---
@@ -38,9 +36,10 @@ flowchart LR
 | 3. 架构与 UI 设计 | `designing` | `architect`（产出接口契约后可并行 `ui`） | `architect`：`prd.md@<hash>`、ADR、`conventions.md`、`pitfalls.md`、代码库；<br/>`ui`：`prd.md@<hash>`、`design.md#接口契约`、设计系统 | `design.md` + `docs/memory/adr/NNNN-<slug>.md`；<br/>`has_ui = true` 时：Penpot 设计稿 + 导出图 `design/` + `ui-spec.md` | `design.md` 走 `checklists/ready/design.md`：并行派 `dev`（任务拆分含文件+AC）、`devops`（部署/迁移/回滚草案）、`security`（数据流与信任边界）；<br/>`ui-spec.md` 走 `checklists/ready/ui-spec.md`：并行派 `dev`（组件映射）、`qa`（界面验收点） | **`adr`**（对话审批）；<br/>**`ui`**（对话审批，`has_ui = true` 时） | `agentteam transition <ID> implementing --by cto --reason "design/ADR 与 UI 接手及闸门全部通过"` |
 | 4. 开发实现 | `implementing` | `dev`（可多实例 worktree 并行） | `prd.md@<hash>`、`design.md@<hash>`、`ui-spec.md@<hash>`、`conventions.md`、`pitfalls.md`、写范围 | 代码 + 单测、`impl-notes.md`、`evidence/dev/`（lint/typecheck/test 全绿）；**不得修改 `design.md` 接口契约** | `checklists/ready/code.md`（启动环境、到达被测页面、证据核对） | — | `agentteam transition <ID> verifying --by cto --reason "开发完成、子分支已合回且 CI 全绿"` |
 | 5. 三方并行验证 | `verifying` | `reviewer`（并行 `reviewer` + `qa` + `security`） | 按 `contracts.toml` 严格隔离输入（`qa` 禁看代码/diff/`impl-notes`/`design#任务拆分`；`reviewer`/`security` 禁看开发推理） | `review.md`、`test-report.md`、`security.md` 及各自 `evidence/<role>/`（含 SAST/依赖扫描） | 若打回：`dev` 按对应 `checklists/ready/` 试做（修复方案/复现验证） | — | 打回：`agentteam transition <ID> implementing --by cto --reason "验证打回"`；<br/>通过：`agentteam transition <ID> merge_gate --by cto --reason "审查、QA、安全三方均已通过"` |
-| 6. 合并闸门 | `merge_gate` | `human` | `gates/merge.md`、PR 链接、三方验证摘要 | `gates/merge.md`（`approver = "platform:<人名>"`） | — | **`merge`**（平台批准合并 PR） | `agentteam transition <ID> releasing --by cto --reason "PR 已在平台批准合并"` |
-| 7. 发布与生产闸门 | `releasing` | `devops` | `design.md#迁移方案`、`team.toml`、`review.md`、`test-report.md`、`security.md` | `release.md`（含预发演练回滚证据、数据迁移脚本校验、环境变量名、监控告警）+ `gates/prod.md` | `checklists/ready/release.md`（`human` 核对） | **`prod`**（人在 CI/部署平台亲自触发） | `agentteam transition <ID> released --by cto --reason "生产闸门已批且上线后验证通过"` |
-| 8. 关闭归档 | `released` | `cto` | 全量状态历史、发现项、ADR、经验 | `ledger.md`（`agentteam ledger <ID> --write`）、更新 `docs/memory/`（ADR 状态设为 accepted、沉淀新坑与角色经验） | — | — | `agentteam transition <ID> closed --by cto --reason "台账、ADR 归档与经验提升完成"` |
+| 6. 合并闸门 | `merge_gate` | `human` | `gates/merge.md`、PR 链接、三方验证摘要 | `gates/merge.md`（`approver = "platform:<人名>"`） | — | **`merge`**（平台批准合并 PR） | 平台合并确认后进入归档步骤 |
+| 7. 关闭归档 | `merge_gate` | `cto` | 全量状态历史、发现项、ADR、经验 | `ledger.md`（`agentteam ledger <ID> --write`）、更新 `docs/memory/`（ADR 状态设为 accepted、沉淀新坑与角色经验） | — | — | `agentteam transition <ID> closed --by cto --reason "台账、ADR 归档与经验提升完成"` |
+
+生产发布按项目排期单独执行。需要上线时，DevOps 准备 `release.md`，按[生产发布闸门](gates.md)执行审批、部署和上线验证。已有 `releasing` 或 `released` 的工作项可在归档后关闭。
 
 ---
 

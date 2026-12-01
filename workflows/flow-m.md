@@ -20,9 +20,7 @@ flowchart LR
   IMP -->|"需求问题回退"| DEF
   DES -->|"需求问题回退"| DEF
   VER -->|"全部通过<br/>transition merge_gate"| MG["merge_gate<br/>(human 平台批 PR)"]
-  MG -->|"gate record merge<br/>transition releasing"| REL["releasing<br/>(devops -> release.md)"]
-  REL -->|"发布验证完成<br/>transition released"| RD["released<br/>(cto)"]
-  RD -->|"ledger + memory 提升<br/>transition closed"| CL["closed"]
+  MG -->|"确认合并 + ledger + 归档<br/>transition closed"| CL["closed"]
 ```
 
 ---
@@ -36,9 +34,10 @@ flowchart LR
 | 3. 界面设计 | `designing` | `ui`（无 UI 时由 `cto` 直接推进） | 已批 `prd.md@<hash>`、设计系统 | `has_ui = true`：Penpot 设计稿 + 导出图 `design/` + `ui-spec.md`；<br/>`has_ui = false`：无制品（`design` 仅 L 级） | `has_ui = true` 时走 `checklists/ready/ui-spec.md`：并行派 `dev`（组件映射）、`qa`（界面验收点） | **`ui`**（对话审批，`has_ui = true` 时） | `agentteam transition <ID> implementing --by cto --reason "UI 接手与闸门通过（或无 UI 直接进入实现）"` |
 | 4. 开发实现 | `implementing` | `dev` | `prd.md@<hash>`、`ui-spec.md@<hash>`（如有）、`conventions.md`、`pitfalls.md`、写范围 | 代码 + 单测、`impl-notes.md`、`evidence/dev/`（lint/typecheck/test 全绿） | `checklists/ready/code.md`（启动与证据核对） | — | `agentteam transition <ID> verifying --by cto --reason "实现完成且本地 CI 全绿"` |
 | 5. 并行验证 | `verifying` | `reviewer`（并行 `reviewer` + `qa` + `sensitive=true` 时 `security`） | 按 `contracts.toml` 隔离派单（`qa` 禁看代码/diff/`impl-notes`；`reviewer`/`security` 禁看开发推理） | `review.md`、`test-report.md`、`security.md`（`sensitive=true` 时）及各自 `evidence/<role>/` | 若打回：`dev` 按对应 `checklists/ready/` 试做 | — | 打回：`agentteam transition <ID> implementing --by cto --reason "验证打回"`；<br/>通过：`agentteam transition <ID> merge_gate --by cto --reason "全部验证通过"` |
-| 6. 合并闸门 | `merge_gate` | `human` | `gates/merge.md`、PR 链接、验证摘要 | `gates/merge.md`（`approver = "platform:<人名>"`） | — | **`merge`**（平台批准合并） | `agentteam transition <ID> releasing --by cto --reason "PR 已在平台批准合并"` |
-| 7. 发布交付 | `releasing` | `devops` | `team.toml`、`review.md`、`test-report.md`、`security.md`（如有） | `release.md`（发布步骤、回滚方案、环境变量、上线后验证）+ 上线验证证据 | `checklists/ready/release.md`（由 `human`/`cto` 核对） | M 级默认无 `prod` 闸门（若 `team.toml` `[gates].M` 包含 `prod` 则须平台审批） | `agentteam transition <ID> released --by cto --reason "发布完成且上线验证通过"` |
-| 8. 关闭归档 | `released` | `cto` | 全量状态历史、发现项、新坑与经验 | `ledger.md`（`agentteam ledger <ID> --write`）、`docs/memory/` 更新 | — | — | `agentteam transition <ID> closed --by cto --reason "台账与经验沉淀完成"` |
+| 6. 合并闸门 | `merge_gate` | `human` | `gates/merge.md`、PR 链接、验证摘要 | `gates/merge.md`（`approver = "platform:<人名>"`） | — | **`merge`**（平台批准合并） | 平台合并确认后进入归档步骤 |
+| 7. 关闭归档 | `merge_gate` | `cto` | 全量状态历史、发现项、新坑与经验 | `ledger.md`（`agentteam ledger <ID> --write`）、`docs/memory/` 更新 | — | — | `agentteam transition <ID> closed --by cto --reason "台账与经验沉淀完成"` |
+
+生产发布按项目排期单独执行。需要上线时，DevOps 准备 `release.md`，按[生产发布闸门](gates.md)执行审批、部署和上线验证。已有 `releasing` 或 `released` 的工作项可在归档后关闭。
 
 ---
 
