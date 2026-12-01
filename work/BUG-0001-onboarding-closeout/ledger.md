@@ -53,4 +53,6 @@ author_role = "cto"
 
 ## 复盘
 
-<!-- 关闭工作项时由 CTO 填写：做得好的地方、可改进之处、已提升到 docs/memory/（ADR / pitfalls / conventions / roles）的条目清单。 -->
+- PR #3 由 add-seven 合入，目标提交 `ea32e5b`。候选与主干 Git tree 一致。合并后的主干 CI 成功，平台合并闸门已登记。
+- 独立审查全量 52/52、QA CLI 验收 4/4。原状态机缺少已获批且已合入的 onboarding 结项迁移。修复及回归同时覆盖显式上游、保留结项标签和普通请求的拒绝路径。
+- 结项检查与 `transition BUG-0001 closed` 均退出 0。[合并 PR](https://github.com/add-seven/agent-team/pull/3) · [主干 CI](https://github.com/add-seven/agent-team/actions/runs/46656018737)
