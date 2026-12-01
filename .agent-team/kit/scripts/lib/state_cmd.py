@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +20,7 @@ from .context import (
     resolve_input_ref,
     set_nested,
 )
-from .git_utils import file_short_hash, file_short_hash_at_rev
+from .git_utils import file_short_hash, file_short_hash_at_rev, get_config, run_git
 from .toml_io import FrontMatterError, format_front_matter, parse_front_matter
 from .validate_cmd import collect_work_item_artifacts, validate_artifact_file, validate_artifact_text
 
@@ -60,6 +61,106 @@ def _all_findings_in_work_item(work_dir: Path | None, contracts: dict[str, Any])
     return found
 
 
+def _check_onboarding_closeout(
+    ctx: AppContext,
+    status_data: dict[str, Any],
+    dir_name: str,
+) -> CheckResult:
+    requirement = "onboarding_closeout"
+    if (
+        ctx.team.get("project", {}).get("kind") != "brownfield"
+        or status_data.get("type") != "req"
+        or status_data.get("slug") != "onboarding"
+        or status_data.get("tier") != "S"
+        or status_data.get("priority") != "P0"
+        or status_data.get("has_ui") is not False
+    ):
+        return CheckResult("fail", requirement, "仅适用存量项目的 S/P0 无 UI onboarding 工作项")
+
+    work_id = status_data["id"]
+    # onboarding 不在普通分级闸门列表中，必须直接检查审批记录。
+    try:
+        loaded_gate = ctx.state_store.load_gate(work_id, dir_name, "onboarding")
+    except FrontMatterError as exc:
+        return CheckResult("fail", requirement, str(exc))
+    gate = loaded_gate[0] if loaded_gate is not None else {}
+    if gate.get("decision") != "approved" or gate.get("status") != "approved":
+        return CheckResult("fail", requirement, "onboarding 闸门须已批准")
+    approval_fields = ("approver", "quote", "decided_at")
+    if (
+        gate.get("artifact") != "gate"
+        or gate.get("work_item") != work_id
+        or gate.get("gate") != "onboarding"
+        or any(not isinstance(gate.get(field), str) or not gate[field].strip() for field in approval_fields)
+    ):
+        return CheckResult("fail", requirement, "onboarding 闸门身份或审批依据不完整")
+
+    git_config = ctx.team.get("git", {})
+    base_branch = git_config.get("base_branch", "main")
+    candidate_branch = status_data.get("branch")
+    if not candidate_branch or candidate_branch == base_branch:
+        return CheckResult("fail", requirement, "缺少独立的 onboarding 工作分支")
+
+    remotes = run_git(["remote"], cwd=ctx.repo_root, check=False)
+    if remotes.returncode != 0:
+        return CheckResult("fail", requirement, "无法读取远端配置")
+    remote_names = remotes.stdout.splitlines()
+    target_ref = f"refs/heads/{base_branch}"
+    if remote_names:
+        remote = get_config(ctx.repo_root, f"branch.{base_branch}.remote") or "origin"
+        if remote not in remote_names:
+            return CheckResult("fail", requirement, "无法确认目标主干使用的远端")
+        upstream = get_config(ctx.repo_root, f"branch.{base_branch}.merge")
+        upstream_head = f"refs/heads/{base_branch}" if upstream is None else upstream
+        if not upstream_head.startswith("refs/heads/") or upstream_head == "refs/heads/":
+            return CheckResult("fail", requirement, "目标主干的上游分支配置无效")
+        target_ref = f"refs/remotes/{remote}/{upstream_head.removeprefix('refs/heads/')}"
+
+    candidate_ref = f"refs/heads/{candidate_branch}"
+    candidate = run_git(["show-ref", "--verify", "--hash", candidate_ref], cwd=ctx.repo_root, check=False)
+    if candidate.returncode != 0:
+        # 工作分支已清理时，保留的结项标签可提供同一工作项的合并证据。
+        candidate_ref = f"refs/tags/wi/{work_id}"
+        candidate = run_git(["show-ref", "--verify", "--hash", candidate_ref], cwd=ctx.repo_root, check=False)
+        if candidate.returncode != 0:
+            return CheckResult("fail", requirement, f"工作分支和结项标签均不存在: {candidate_ref}")
+    peeled = run_git(
+        ["--no-replace-objects", "rev-parse", "--verify", "--end-of-options", f"{candidate.stdout.strip()}^{{commit}}"],
+        cwd=ctx.repo_root, check=False,
+    )
+    if peeled.returncode != 0:
+        return CheckResult("fail", requirement, f"候选引用未指向提交: {candidate_ref}")
+    target = run_git(["show-ref", "--verify", "--hash", target_ref], cwd=ctx.repo_root, check=False)
+    if target.returncode != 0:
+        return CheckResult("fail", requirement, f"目标主干引用不存在: {target_ref}")
+    candidate_oid = peeled.stdout.strip()
+    target_oid = target.stdout.strip()
+    metadata_path = f"docs/work/{dir_name}/meta.toml" if ctx.state_mode == "branch" else f"docs/work/{dir_name}/status.md"
+    committed = run_git(
+        ["--no-replace-objects", "show", f"{candidate_oid}:{metadata_path}"], cwd=ctx.repo_root, check=False,
+    )
+    if committed.returncode != 0:
+        return CheckResult("fail", requirement, f"工作分支缺少已提交的 {metadata_path}")
+    try:
+        metadata = tomllib.loads(committed.stdout) if ctx.state_mode == "branch" else parse_front_matter(committed.stdout)[0]
+    except (tomllib.TOMLDecodeError, FrontMatterError):
+        return CheckResult("fail", requirement, f"工作分支的 {metadata_path} 格式无效")
+    if metadata.get("has_ui") is not False or any(
+        metadata.get(field) != status_data.get(field) for field in ("id", "type", "slug", "tier")
+    ):
+        return CheckResult("fail", requirement, "工作分支的工作项元数据与接入记录不一致")
+
+    integrated = run_git(
+        ["--no-replace-objects", "merge-base", "--is-ancestor", candidate_oid, target_oid],
+        cwd=ctx.repo_root, check=False,
+    )
+    if integrated.returncode == 1:
+        return CheckResult("fail", requirement, f"onboarding 工作分支尚未合入目标主干: {target_ref}")
+    if integrated.returncode != 0:
+        return CheckResult("fail", requirement, f"无法确认 onboarding 工作分支的合入历史: {target_ref}")
+    return CheckResult("pass", requirement, f"{candidate_oid[:12]} 已进入 {target_ref}")
+
+
 def evaluate_requirement(
     ctx: AppContext,
     work_dir: Path | None,
@@ -74,6 +175,9 @@ def evaluate_requirement(
     closed_set = set(common.get("finding_closed", ["verified", "deferred", "rejected"]))
     work_id = str(status_data.get("id", ""))
     eff_dir_name = dir_name or (work_dir.name if work_dir is not None else "")
+
+    if req == "onboarding_closeout":
+        return _check_onboarding_closeout(ctx, status_data, eff_dir_name)
 
     if req.startswith("exists:"):
         art_id = req.split(":", 1)[1]
