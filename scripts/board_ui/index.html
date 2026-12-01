@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>agent-team 进度看板</title>
+  <link rel="stylesheet" href="/assets/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-mark" aria-hidden="true">AT</div>
+        <div>
+          <div class="brand-row">
+            <h1 class="brand-title" id="projectTitle">agent-team 进度看板</h1>
+            <span class="badge badge-neutral mono" id="frameworkBadge">agent-team</span>
+            <span class="badge badge-info mono" id="branchBadge">分支: —</span>
+            <span class="badge badge-mode" id="modeBadge">只读快照</span>
+          </div>
+          <div class="brand-sub" id="updatedSub">正在加载快照...</div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist" aria-label="看板视图">
+        <button class="tab-btn active" data-tab="board" role="tab">看板总览</button>
+        <button class="tab-btn" data-tab="todos" role="tab">待办清单 <span class="tab-count" id="tabTodosCount">0</span></button>
+        <button class="tab-btn" data-tab="table" role="tab">全部工作项 <span class="tab-count" id="tabAllCount">0</span></button>
+        <button class="tab-btn" data-tab="metrics" role="tab">健康与度量</button>
+      </nav>
+
+      <div class="topbar-right">
+        <button class="btn btn-warn hidden" id="dirtyFilesBtn" title="查看工作区未提交的工作项文件"></button>
+        <label class="auto-refresh-toggle hidden" id="autoRefreshWrap" title="每 10 秒自动拉取仓库最新状态">
+          <input type="checkbox" id="autoRefreshChk" checked />
+          <span>自动刷新</span>
+        </label>
+        <button class="btn hidden" id="refreshBtn" title="立即刷新">↻ 刷新</button>
+        <button class="btn btn-primary hidden" id="newItemBtn">+ 新建 / 分诊</button>
+        <button class="btn btn-icon" id="themeBtn" title="切换浅色 / 深色主题" aria-label="切换主题">◐</button>
+      </div>
+    </header>
+
+    <!-- Tab 1: Overview & Board -->
+    <main id="view-board" class="view-panel">
+      <!-- Module 1: Governance KPI Strip -->
+      <section class="kpi-grid" id="kpiStrip"></section>
+
+      <!-- Module 2: Human Action Center -->
+      <section class="panel" id="actionCenterPanel">
+        <div class="panel-header">
+          <div class="panel-title-wrap">
+            <h2 class="panel-title">待我处理中心（Human Action Center）</h2>
+            <span class="badge badge-danger" id="actionCountBadge">0 项待处理</span>
+          </div>
+          <div class="panel-actions">
+            <span class="muted-text" id="actionHintText"></span>
+            <button class="btn btn-sm" id="toggleActionCenterBtn">收起</button>
+          </div>
+        </div>
+        <div id="actionList" class="action-list"></div>
+      </section>
+
+      <!-- Module 3: Main Board Toolbar & Columns -->
+      <section class="board-section">
+        <div class="toolbar">
+          <div class="toolbar-left">
+            <div class="segmented" role="group" aria-label="看板分组模式">
+              <button class="seg-btn active" data-board-mode="bucket">三态视图（未开始 / 进行中 / 已完成）</button>
+              <button class="seg-btn" data-board-mode="pipeline">阶段流水线（states.toml）</button>
+            </div>
+          </div>
+          <div class="toolbar-right">
+            <input type="search" id="searchInput" class="input" placeholder="搜索 ID / 标题 / 持球 / 分支..." />
+            <select id="typeFilter" class="select">
+              <option value="all">全部类型</option>
+              <option value="req">REQ 需求</option>
+              <option value="bug">BUG 缺陷</option>
+              <option value="debt">DEBT 技术债</option>
+              <option value="inc">INC 事故</option>
+            </select>
+            <select id="tierFilter" class="select">
+              <option value="all">全部级别</option>
+              <option value="S">S 级</option>
+              <option value="M">M 级</option>
+              <option value="L">L 级</option>
+            </select>
+            <select id="holderFilter" class="select">
+              <option value="all">全部持球角色</option>
+            </select>
+            <label class="inline-check">
+              <input type="checkbox" id="riskOnlyChk" />
+              <span>仅看风险项</span>
+            </label>
+          </div>
+        </div>
+
+        <div id="kanbanBoard" class="kanban-board"></div>
+      </section>
+    </main>
+
+    <!-- Tab 2: Global Execution Todos -->
+    <main id="view-todos" class="view-panel hidden">
+      <section class="panel">
+        <div class="panel-header">
+          <div class="panel-title-wrap">
+            <h2 class="panel-title">全局执行待办清单（跨工作项自动聚合）</h2>
+            <span class="badge badge-neutral" id="todosSummaryBadge">0 条</span>
+          </div>
+          <div class="toolbar-right">
+            <select id="todoBucketFilter" class="select">
+              <option value="all">全部执行状态</option>
+              <option value="todo">未开始（Todo）</option>
+              <option value="in_progress">正在执行（In Progress）</option>
+              <option value="done">已完成（Done）</option>
+            </select>
+            <select id="todoCatFilter" class="select">
+              <option value="all">全部类别</option>
+              <option value="gate">人工闸门</option>
+              <option value="finding">发现项修复</option>
+              <option value="verifying">三方独立验证</option>
+              <option value="handoff">接手验收</option>
+              <option value="artifact">制品产出</option>
+            </select>
+            <select id="todoOwnerFilter" class="select">
+              <option value="all">全部负责角色</option>
+            </select>
+            <input type="search" id="todoSearchInput" class="input" placeholder="过滤工作项或内容..." />
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table" id="todosTable"></table>
+        </div>
+      </section>
+    </main>
+
+    <!-- Tab 3: All Work Items Table -->
+    <main id="view-table" class="view-panel hidden">
+      <section class="panel">
+        <div class="panel-header">
+          <div class="panel-title-wrap">
+            <h2 class="panel-title">全部工作项列表（跨分支聚合）</h2>
+            <span class="badge badge-neutral" id="allItemsBadge">0 项</span>
+          </div>
+          <div class="toolbar-right">
+            <select id="tableBucketFilter" class="select">
+              <option value="all">全部大类</option>
+              <option value="todo">未开始</option>
+              <option value="in_progress">正在执行</option>
+              <option value="done">已完成</option>
+            </select>
+            <input type="search" id="tableSearchInput" class="input" placeholder="过滤 ID / 标题 / 状态..." />
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table" id="allItemsTable"></table>
+        </div>
+      </section>
+    </main>
+
+    <!-- Tab 4: Health & Metrics -->
+    <main id="view-metrics" class="view-panel hidden">
+      <section class="kpi-grid" id="metricsKpiGrid"></section>
+      <section class="metrics-two-col">
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">各阶段平均停留时长（小时）</h2>
+            <span class="muted-text" id="blockedRatioNote"></span>
+          </div>
+          <div class="panel-body" id="stageDurationChart"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">缺陷逃逸溯源分布（escaped_from）</h2>
+            <span class="muted-text" id="escapeSummaryNote"></span>
+          </div>
+          <div class="panel-body" id="bugEscapeChart"></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">9 角色配置与实时负载</h2>
+          <span class="muted-text">来源：.agent-team/team.toml 与各分支 status.md</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table" id="rolesTable"></table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">最近关闭工作项（复盘台账摘要）</h2>
+          <span class="muted-text">点击任意行打开工作项详情抽屉</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table" id="recentClosedTable"></table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Module 4: Slide-over Work-Item Detail Drawer -->
+  <div class="drawer-overlay hidden" id="drawerOverlay" role="dialog" aria-modal="true" aria-label="工作项详情">
+    <aside class="drawer" id="drawerContent"></aside>
+  </div>
+
+  <!-- Modal Dialog -->
+  <div class="modal-overlay hidden" id="modalOverlay" role="dialog" aria-modal="true">
+    <div class="modal-card" id="modalContent"></div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- AGENTTEAM_BOOTSTRAP -->
+  <script src="/assets/app.js"></script>
+</body>
+</html>

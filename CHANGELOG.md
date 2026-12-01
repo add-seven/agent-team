@@ -5,6 +5,14 @@
 - **MINOR**：向后兼容的新增能力（新角色、新工作流、新检查项、新 CLI 命令）。
 - **PATCH**：措辞优化、经验条目（`lessons.md`）、校准样例、bug 修复。
 
+## [0.3.0] - 2026-12-01
+
+### Added
+- 新增零外部依赖的交互式进度看板与半交互式控制面（`agentteam board --serve`）及离线单文件 HTML 快照导出（`agentteam board --html [PATH]`）。
+- 新增统一看板数据聚合与健康度量引擎 `scripts/lib/board_data.py`：支持跨分支工作项聚合、WIP 严格槽位统计（`wip.in_progress`）、工作项三态分类（未开始 / 正在执行 / 已完成）、生命周期阶段步进条、需求 AC 与设计任务拆分自动提取、全局执行待办清单、团队健康指标（一次接手/验证/闸门通过率、阶段平均耗时与阻塞占比、缺陷逃逸溯源分布）与 9 角色配置/负载矩阵，并严格落实敏感安全缺陷全量脱敏。
+- 新增本地标准库 HTTP 服务 `scripts/lib/board_server.py` 与零构建 5 模块前端 `scripts/board_ui/`：默认绑定 `127.0.0.1`，内置会话 CSRF Token、Origin 校验、跨分支写保护（`409`）及 `platform` 闸门二次确认，所有写操作复用既有 CLI 校验且绝不自动 `git commit` / `git push`。
+- `team.toml` `[board]` 新增可选配置 `html_output = "docs/work/BOARD.html"`。
+
 ## [0.2.0] - Unreleased
 
 ### Added

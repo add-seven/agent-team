@@ -167,15 +167,18 @@ agentteam --repo "$release_checkout" verify-release \
 ### board
 ```
 agentteam board [--write] [--json]
+agentteam board --html [PATH]
+agentteam board --serve [--host 127.0.0.1] [--port 8765] [--no-open]
 ```
-- 收集工作区 `docs/work/*/status.md` 与所有本地 `wi/*`、`hotfix/*` 分支上的 `status.md`（`git show <branch>:<path>`），同一 ID 取 `updated` 最新的一份。
-- 输出 Markdown：
-  1. **待我处理**：`holder = human`；`gates/*.md` 中 `decision = pending`；`blocked` 超过 `blocked_escalate_hours`；`state = reported` 的 bug（待分诊）
+- 收集工作区 `docs/work/*/status.md` 与所有本地 `wi/*`、`hotfix/*` 分支上的工作项制品、接手验收、闸门与发现项，同一 ID 取 `updated` 最新的一份。
+- 默认输出 Markdown（`--write` 写入 `[board].output`；`--json` 输出完整 5 模块结构并兼容原有 `wip/action_needed/active/closed` 字段）：
+  1. **待我处理**：`holder = human`；`gates/*.md` 中 `decision = pending`；`blocked` 超过 `blocked_escalate_hours`；`state = reported` 的 bug（待分诊）；超预算/返工熔断升级
   2. 按状态分组的在途工作项表（ID、标题、类型、级别、优先级、持球、分支、更新时间、停留时长，超过 `stale_hours` 标 ⚠️）
-  3. WIP：活跃项数 vs `wip_limit`
+  3. WIP：真正占槽在途数（`in_progress`）vs `wip_limit`，以及未开始/正在执行/已完成计数
   4. 最近关闭
-- `hide_security_details = true` 时，带 `sensitive = true` 的 bug 标题替换为"安全问题（严重级）"。
-- `--write` 写入 `[board].output`；`--json` 输出供同步脚本使用。
+- `--html [PATH]`：生成零依赖、可离线打开的单文件只读 HTML 进度看板（默认路径取 `[board].html_output` 或 `docs/work/BOARD.html`），内含 5 大模块（治理总览、待我处理、三态/流水线双视图看板 + 全局待办清单、单工作项钻取详情抽屉、团队健康度量与 9 角色矩阵），并提供一键复制 `agentteam` CLI 命令。
+- `--serve`：基于 Python 标准库启动本地交互式看板 Web 服务（默认仅绑定 `127.0.0.1` + 会话随机 CSRF Token + Origin 校验）。除实时自动刷新观测外，支持受契约约束的半交互式操作（审批/驳回 `chat` 闸门、确认后录入 `platform` 闸门、新建/分诊工作项、状态迁移/阻塞/解除阻塞、按需运行 `validate`/`check`）；**绝不自动 `git commit` 或 `git push`**，且对非当前 worktree 分支的工作项仅允许只读查看。
+- `hide_security_details = true` 时，带 `sensitive = true` 的 bug 标题替换为"安全问题（严重级）"，并自动脱敏相关详情、闸门摘要与发现项。
 
 ### ledger
 ```

@@ -21,9 +21,6 @@ from .context import (
 from .execution_gates import execution_gate_config
 from .git_utils import (
     get_config,
-    git_show_file,
-    list_local_branches,
-    list_tree_files,
     run_git,
     set_config,
 )
@@ -450,146 +447,45 @@ def cmd_doctor(ctx: AppContext, args: Any) -> int:
     return 0 if ok else 1
 
 
-def _collect_board_items(ctx: AppContext) -> list[dict[str, Any]]:
-    """收集工作区与所有本地 wi/*、hotfix/* 分支上的工作项状态，同 ID 取 updated 最新。"""
-    best: dict[str, dict[str, Any]] = {}
-
-    def _consider(status_data: dict[str, Any], source: str, pending_gates: list[str]) -> None:
-        wid = str(status_data.get("id", ""))
-        if not wid:
-            return
-        upd = str(status_data.get("updated", ""))
-        rec = {
-            "id": wid,
-            "data": status_data,
-            "source": source,
-            "pending_gates": pending_gates,
-            "updated": upd,
-        }
-        prev = best.get(wid)
-        if prev is None or upd > prev["updated"]:
-            best[wid] = rec
-
-    # 1. 工作区
-    for wdir in ctx.list_work_dirs():
-        try:
-            sdata, _ = ctx.load_status(wdir)
-        except Exception:
-            continue
-        pending_gates: list[str] = []
-        gdir = wdir / "gates"
-        if gdir.is_dir():
-            for gp in sorted(gdir.glob("*.md")):
-                try:
-                    gh, _ = parse_front_matter(gp.read_text(encoding="utf-8"))
-                    if gh.get("decision") == "pending":
-                        pending_gates.append(str(gh.get("gate", gp.stem)))
-                except FrontMatterError:
-                    pass
-        _consider(sdata, "worktree", pending_gates)
-
-    # 2. 本地 wi/* 与 hotfix/* 分支
-    for branch in list_local_branches(ctx.repo_root):
-        if not (branch.startswith("wi/") or branch.startswith("hotfix/")):
-            continue
-        files = list_tree_files(ctx.repo_root, branch, "docs/work")
-        status_files = [f for f in files if f.endswith("/status.md")]
-        for sf in status_files:
-            raw = git_show_file(ctx.repo_root, branch, sf)
-            if not raw:
-                continue
-            try:
-                sdata, _ = parse_front_matter(raw)
-            except FrontMatterError:
-                continue
-            wprefix = sf.rsplit("/status.md", 1)[0]
-            pending_gates = []
-            for gf in files:
-                if gf.startswith(f"{wprefix}/gates/") and gf.endswith(".md"):
-                    graw = git_show_file(ctx.repo_root, branch, gf)
-                    if graw:
-                        try:
-                            gh, _ = parse_front_matter(graw)
-                            if gh.get("decision") == "pending":
-                                pending_gates.append(str(gh.get("gate", Path(gf).stem)))
-                        except FrontMatterError:
-                            pass
-            _consider(sdata, branch, pending_gates)
-
-    return sorted(best.values(), key=lambda x: x["id"])
-
-
 def cmd_board(ctx: AppContext, args: Any) -> int:
-    items = _collect_board_items(ctx)
-    now_dt = datetime.now().astimezone()
-    tracking = ctx.team.get("tracking", {})
+    from .board_data import build_board_snapshot
+    from .board_server import serve_board, write_static_html
+
     board_cfg = ctx.team.get("board", {})
 
-    wip_limit = int(tracking.get("wip_limit", 3))
-    blocked_esc_h = float(tracking.get("blocked_escalate_hours", 24))
-    stale_h = float(tracking.get("stale_hours", 72))
-    hide_sec = bool(board_cfg.get("hide_security_details", True))
+    if getattr(args, "serve", False):
+        return serve_board(
+            ctx,
+            host=str(getattr(args, "host", "127.0.0.1") or "127.0.0.1"),
+            port=int(getattr(args, "port", 8765)),
+            open_browser=not bool(getattr(args, "no_open", False)),
+        )
 
-    terminal_states = {"closed", "cancelled", "rejected"}
-    action_needed: list[dict[str, Any]] = []
-    active_by_state: dict[str, list[dict[str, Any]]] = {}
-    closed_items: list[dict[str, Any]] = []
+    html_arg = getattr(args, "html", None)
+    if html_arg is not None:
+        html_rel = html_arg or str(board_cfg.get("html_output", "docs/work/BOARD.html"))
+        html_path = Path(html_rel)
+        if not html_path.is_absolute():
+            html_path = ctx.repo_root / html_path
+        written = write_static_html(ctx, html_path)
+        try:
+            disp = written.relative_to(ctx.repo_root).as_posix()
+        except ValueError:
+            disp = str(written)
+        ctx.emit(f"✓ 已导出静态 HTML 进度看板: {disp}", {"ok": True, "html_path": disp})
+        return 0
 
-    for rec in items:
-        d = rec["data"]
-        wid = rec["id"]
-        wi_type = str(d.get("type", "req"))
-        state = str(d.get("state", ""))
-        holder = str(d.get("holder", ""))
-        title = str(d.get("title", ""))
-        if hide_sec and wi_type == "bug" and bool(d.get("sensitive")):
-            sev = str(d.get("severity", "")) or "未定级"
-            title = f"安全问题（{sev}）"
+    snapshot = build_board_snapshot(ctx, include_checks=False)
+    action_needed = snapshot["action_needed"]
+    active_by_state = snapshot["active"]
+    closed_items = snapshot["closed"]
+    wip_info = snapshot["wip"]
+    active_count = wip_info["active"]
+    in_progress_count = wip_info["in_progress"]
+    wip_limit = wip_info["limit"]
+    buckets = snapshot["summary"]["buckets"]
 
-        upd_dt = parse_iso(str(d.get("updated", "")))
-        age_hours = (now_dt - upd_dt).total_seconds() / 3600.0 if upd_dt else 0.0
-        is_stale = (state not in terminal_states) and (age_hours > stale_h)
-
-        entry = {
-            "id": wid,
-            "title": title,
-            "type": wi_type,
-            "tier": str(d.get("tier", "")),
-            "priority": str(d.get("priority", "")),
-            "state": state,
-            "holder": holder,
-            "branch": str(d.get("branch", "")) or rec["source"],
-            "updated": str(d.get("updated", "")),
-            "age_hours": round(age_hours, 1),
-            "stale": is_stale,
-            "pending_gates": rec["pending_gates"],
-        }
-
-        if state in terminal_states:
-            closed_items.append(entry)
-            continue
-
-        active_by_state.setdefault(state, []).append(entry)
-
-        reasons: list[str] = []
-        if holder == "human":
-            reasons.append("当前持球为 human")
-        if rec["pending_gates"]:
-            reasons.append(f"待批闸门: {', '.join(rec['pending_gates'])}")
-        if state == "blocked":
-            since_dt = parse_iso(str(d.get("blocked", {}).get("since", ""))) or upd_dt
-            blk_h = (now_dt - since_dt).total_seconds() / 3600.0 if since_dt else 0.0
-            if blk_h >= blocked_esc_h:
-                reasons.append(f"blocked 已超过 {blocked_esc_h:.0f}h（当前 {blk_h:.1f}h）")
-        if wi_type == "bug" and state == "reported":
-            reasons.append("新缺陷待分诊")
-
-        if reasons:
-            action_needed.append({**entry, "reasons": reasons})
-
-    active_count = sum(len(v) for v in active_by_state.values())
-
-    md: list[str] = [f"# 工作项看板\n\n> 生成时间：{now_iso()}\n"]
+    md: list[str] = [f"# 工作项看板\n\n> 生成时间：{snapshot['generated_at']}\n"]
 
     md.append("## 待我处理\n")
     if not action_needed:
@@ -616,8 +512,11 @@ def cmd_board(ctx: AppContext, args: Any) -> int:
                 )
             md.append("")
 
-    wip_flag = " ⚠️ 超出上限" if active_count > wip_limit else ""
-    md.append(f"## WIP\n\n当前活跃工作项：**{active_count} / {wip_limit}**{wip_flag}\n")
+    wip_flag = " ⚠️ 超出上限" if in_progress_count > wip_limit else ""
+    md.append(
+        f"## WIP\n\n当前占槽在途：**{in_progress_count} / {wip_limit}**{wip_flag}"
+        f"（未开始 {buckets['todo']} · 正在执行 {buckets['in_progress']} · 已完成 {buckets['done']} · 非终态合计 {active_count}）\n"
+    )
 
     md.append("## 最近关闭\n")
     if not closed_items:
@@ -637,14 +536,7 @@ def cmd_board(ctx: AppContext, args: Any) -> int:
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(md_text, encoding="utf-8")
 
-    payload = {
-        "generated_at": now_iso(),
-        "wip": {"active": active_count, "limit": wip_limit},
-        "action_needed": action_needed,
-        "active": active_by_state,
-        "closed": closed_items,
-    }
-    ctx.emit(md_text, payload)
+    ctx.emit(md_text, snapshot)
     return 0
 
 

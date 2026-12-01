@@ -31,7 +31,7 @@ python3 .agent-team/kit/scripts/agentteam.py <命令> ...
 ## 1. 会话开场（每次都做）
 
 1. `agentteam doctor` —— 版本、配置、钩子是否正常；MAJOR 版本不一致则停止并提示 `agentteam upgrade`
-2. `agentteam board` —— 读"待我处理"和在途工作项
+2. `agentteam board` —— 读"待我处理"和在途工作项（人类需要可视化查看或审批 `chat` 闸门时，可提示运行 `agentteam board --serve` 或导出 `agentteam board --html`）
 3. 先处理人已经给出审批结果的闸门：`agentteam gate record ...` → `agentteam transition ...`
 4. 分诊新需求 / 收件箱（`workflows/triage.md`）
 5. 按优先级、WIP 上限（`team.toml [tracking]`）、依赖关系选出本次推进的工作项，向人简要说明计划

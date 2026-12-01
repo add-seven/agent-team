@@ -119,6 +119,7 @@ debt_every_n_items = 4
 [board]
 type = "none"                  # none | markdown | feishu-base | github-projects
 output = "docs/work/BOARD.md"  # markdown 看板输出位置（type = none 时也会生成）
+html_output = "docs/work/BOARD.html"  # 静态 HTML 看板默认导出路径（agentteam board --html）
 intake_writable = true
 hide_security_details = true
 

@@ -109,3 +109,32 @@ def get_config(repo: Path, key: str) -> str | None:
 def set_config(repo: Path, key: str, value: str) -> None:
     """设置本地 git config 值。"""
     run_git(["config", key, value], cwd=repo, check=True)
+
+
+def current_branch(repo: Path) -> str:
+    """返回当前分支名；分离 HEAD 时返回短 SHA。"""
+    proc = run_git(["symbolic-ref", "--short", "HEAD"], cwd=repo, check=False)
+    if proc.returncode == 0 and proc.stdout.strip():
+        return proc.stdout.strip()
+    proc2 = run_git(["rev-parse", "--short", "HEAD"], cwd=repo, check=False)
+    if proc2.returncode == 0 and proc2.stdout.strip():
+        return proc2.stdout.strip()
+    return ""
+
+
+def list_dirty_work_files(repo: Path) -> list[str]:
+    """列出 docs/work/ 下未提交或未追踪的文件相对路径。"""
+    proc = run_git(["status", "--porcelain", "--", "docs/work"], cwd=repo, check=False)
+    if proc.returncode != 0:
+        return []
+    files: list[str] = []
+    for line in proc.stdout.splitlines():
+        if len(line) < 4:
+            continue
+        path_part = line[3:].strip()
+        if " -> " in path_part:
+            path_part = path_part.split(" -> ", 1)[1].strip()
+        path_part = path_part.strip('"')
+        if path_part and path_part not in files:
+            files.append(path_part)
+    return sorted(files)

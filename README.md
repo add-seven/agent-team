@@ -68,7 +68,9 @@ python3 ~/.agents/skills/agent-team/scripts/agentteam.py init --kind brownfield 
 alias agentteam='python3 .agent-team/kit/scripts/agentteam.py'
 
 agentteam doctor                                         # 环境与契约自检
-agentteam board --write                                  # 刷新看板
+agentteam board --write                                  # 刷新 Markdown 看板
+agentteam board --serve                                  # 启动本地交互式进度看板（Web UI）
+agentteam board --html                                   # 导出单文件离线 HTML 进度看板
 agentteam new req login --title "邮箱密码登录" --tier M --ui --branch
 agentteam scaffold REQ-0001 prd                          # 生成制品骨架
 agentteam validate REQ-0001                              # 校验制品

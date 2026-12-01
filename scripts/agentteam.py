@@ -204,9 +204,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_release.set_defaults(func=cmd_verify_release)
 
     # board
-    p_brd = sub.add_parser("board", help="汇总工作项看板")
+    p_brd = sub.add_parser("board", help="汇总工作项看板（支持 Markdown / 静态 HTML / 本地交互式 Web 服务）")
     _add_common_flags(p_brd)
-    p_brd.add_argument("--write", action="store_true", help="写入 team.toml 指定的看板文件")
+    p_brd.add_argument("--write", action="store_true", help="写入 team.toml 指定的 Markdown 看板文件")
+    p_brd.add_argument(
+        "--html",
+        nargs="?",
+        const="",
+        default=None,
+        metavar="PATH",
+        help="导出自包含单文件 HTML 看板（不指定路径时写入 team.toml [board].html_output 或 docs/work/BOARD.html）",
+    )
+    p_brd.add_argument("--serve", action="store_true", help="启动本地交互式进度看板 Web 服务（纯标准库）")
+    p_brd.add_argument("--host", default="127.0.0.1", help="--serve 监听地址（默认 127.0.0.1）")
+    p_brd.add_argument("--port", type=int, default=8765, help="--serve 监听端口（默认 8765，0 为随机端口）")
+    p_brd.add_argument("--no-open", action="store_true", help="--serve 启动时不自动打开浏览器")
     p_brd.set_defaults(func=cmd_board)
 
     # ledger
