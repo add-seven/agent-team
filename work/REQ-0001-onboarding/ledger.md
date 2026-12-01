@@ -13,8 +13,8 @@ author_role = "cto"
 
 | 阶段 | 停留时长（分钟） |
 |---|---|
-| triaged | 8.6 |
-| blocked | 60.0 |
+| triaged | 8.8 |
+| blocked | 60.1 |
 
 - 返工轮次：`rework=0`，`handoff=0`，`reopen=0`
 - Token 消耗：`0 / 2000000`
