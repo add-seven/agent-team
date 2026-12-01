@@ -1,0 +1,7 @@
+id = "BUG-0001"
+type = "bug"
+slug = "onboarding-closeout"
+tier = "S"
+has_ui = false
+sensitive = false
+merge_scope = []
