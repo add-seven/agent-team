@@ -1,0 +1,13 @@
+cmd: python3 -B .agent-team/kit/scripts/agentteam.py doctor
+agentteam doctor: 通过
+  ✓ Python 版本: 3.13.0
+  ✓ Git 可用: git version 2.50.1 (Apple Git-155)
+  ✓ team.toml 字段
+  ✓ 框架版本: agent-team@0.5.0
+  ✓ Git 钩子路径: .githooks
+  ✓ 契约模板自检
+  ✓ 契约接手方自检
+  ✓ 状态机引用自检
+  ✓ 独立状态分支: agent-team/state
+
+exit_code: 0

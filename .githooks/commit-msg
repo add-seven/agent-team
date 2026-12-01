@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+KIT_CLI="$REPO_ROOT/.agent-team/kit/scripts/agentteam.py"
+
+if [ ! -f "$KIT_CLI" ]; then
+  echo "错误: 未找到 $KIT_CLI，请先运行 agentteam init" >&2
+  exit 2
+fi
+
+exec python3 -B "$KIT_CLI" --repo "$REPO_ROOT" commit-msg "$1"

@@ -1,0 +1,112 @@
+CI dispatcher, shell syntax
+$ bash -n
+exit_code=0, expected=0
+
+Guard state fetch, shell syntax
+$ bash -n
+exit_code=0, expected=0
+
+Guard range, shell syntax
+$ bash -n
+exit_code=0, expected=0
+
+Guard validate, shell syntax
+$ bash -n
+exit_code=0, expected=0
+
+Exact CI run step, missing config
+$ bash -e
+✗ 未找到 .agent-team/team.toml，无法运行项目检查
+exit_code=1, expected=1
+
+Exact CI run step, isolated fixture expects 0
+$ bash -e
+[skip] install: 未配置命令，跳过
+[skip] lint: 未配置命令，跳过
+[skip] typecheck: 未配置命令，跳过
+
+=== [test] python3 -B -m unittest discover -s tests ===
+.
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+OK
+[skip] sast: 未配置命令，跳过
+[skip] deps_audit: 未配置命令，跳过
+
+✓ 所有已配置 CI 命令全部通过
+exit_code=0, expected=0
+
+Exact CI run step, isolated fixture expects 1
+$ bash -e
+[skip] install: 未配置命令，跳过
+[skip] lint: 未配置命令，跳过
+[skip] typecheck: 未配置命令，跳过
+
+=== [test] python3 -B -m unittest discover -s tests ===
+F
+======================================================================
+FAIL: test_dispatch_fixture (test_fixture.WorkflowProbe.test_dispatch_fixture)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/var/folders/cd/m4x3jyb17552kpy8dpt8_q400000gn/T/agentteam-ci-probe-bdmhu56k/tests/test_fixture.py", line 5, in test_dispatch_fixture
+    self.assertEqual(1, 0)
+AssertionError: 1 != 0
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (failures=1)
+✗ [test] 失败（exit 1）
+exit_code=1, expected=1
+
+Make local origin with main only
+$ git clone --no-hardlinks --single-branch --branch main /Users/guojiaqi/Documents/Guojiaqi/Project/agent-team /var/folders/cd/m4x3jyb17552kpy8dpt8_q400000gn/T/agentteam-ci-probe-bdmhu56k/remote
+Cloning into '/var/folders/cd/m4x3jyb17552kpy8dpt8_q400000gn/T/agentteam-ci-probe-bdmhu56k/remote'...
+done.
+exit_code=0, expected=0
+
+Clone main from local origin
+$ git clone --no-hardlinks --single-branch --branch main /var/folders/cd/m4x3jyb17552kpy8dpt8_q400000gn/T/agentteam-ci-probe-bdmhu56k/remote /var/folders/cd/m4x3jyb17552kpy8dpt8_q400000gn/T/agentteam-ci-probe-bdmhu56k/checkout
+Cloning into '/var/folders/cd/m4x3jyb17552kpy8dpt8_q400000gn/T/agentteam-ci-probe-bdmhu56k/checkout'...
+done.
+exit_code=0, expected=0
+
+Exact state fetch step, local origin missing required state ref
+$ bash -e
+fatal: couldn't find remote ref refs/heads/agent-team/state
+exit_code=128, expected=128
+
+Provide state ref to local test origin
+$ git fetch /Users/guojiaqi/Documents/Guojiaqi/Project/agent-team refs/heads/agent-team/state:refs/heads/agent-team/state
+From /Users/guojiaqi/Documents/Guojiaqi/Project/agent-team
+ * [new branch]      agent-team/state -> agent-team/state
+exit_code=0, expected=0
+
+Exact state fetch step, local origin has state ref
+$ bash -e
+From /var/folders/cd/m4x3jyb17552kpy8dpt8_q400000gn/T/agentteam-ci-probe-bdmhu56k/remote
+ * [new branch]      agent-team/state -> agent-team/state
+exit_code=0, expected=0
+
+Exact guard validate step, checkout with init overlay and state
+$ bash -e
+[REQ-0001-onboarding] 通过
+  ✓ status.md: 头部字段
+  ✓ status.md: 必需章节
+  ✓ ledger.md: 头部字段
+  ✓ ledger.md: 必需章节
+exit_code=0, expected=0
+
+Exact guard range step, sample has no new commits
+$ bash -e
+=== agentteam guard (origin/main..HEAD) ===
+
+[1/3] 提交规范与写范围检查（共 0 个非 merge 提交）
+
+[2/3] 密钥扫描
+  ✓ 密钥扫描通过
+
+[3/3] 变更工作项制品校验
+  - 范围内未改动任何工作项
+exit_code=0, expected=0

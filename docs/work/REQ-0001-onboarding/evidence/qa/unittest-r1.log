@@ -1,0 +1,14 @@
+cmd: python3 -B -m unittest discover -s tests
+
+wi/REQ-0001-onboarding
+4fb6c9a85a4f4bbf57100b78f1bf5470b25a4704
+Python 3.13.0
+git version 2.50.1 (Apple Git-155)
+Darwin 27.2.0 arm64
+..............................................
+----------------------------------------------------------------------
+Ran 46 tests in 195.806s
+
+OK
+
+exit_code: 0

@@ -4,11 +4,60 @@ from __future__ import annotations
 
 import unittest
 
-from helpers import RepoTestCase, run_cli
+from helpers import FRAMEWORK_ROOT, RepoTestCase, run_cli
+from lib.board_data import build_board_snapshot
+from lib.context import AppContext
 from lib.toml_io import format_front_matter, parse_front_matter
 
 
 class TestWorkflowAndGates(RepoTestCase):
+    def test_l_tier_can_close_after_merge_without_production(self) -> None:
+        cli = ["--repo", str(self.repo)]
+        code, out, _ = run_cli(cli + ["new", "req", "delivery", "--title", "交付验收", "--tier", "L"])
+        self.assertEqual(code, 0, out)
+        wdir = self.repo / "docs" / "work" / "REQ-0001-delivery"
+        status_path = wdir / "status.md"
+        header, body = parse_front_matter(status_path.read_text(encoding="utf-8"))
+        header.update(state="merge_gate", holder="human")
+        status_path.write_text(format_front_matter(header, body), encoding="utf-8")
+
+        close = cli + ["transition", "REQ-0001", "closed", "--by", "cto", "--reason", "合并并归档"]
+        code, out, _ = run_cli(close)
+        self.assertEqual(code, 1, out)
+        self.assertIn("缺少闸门记录 gates/merge.md", out)
+
+        gate = wdir / "gates" / "merge.md"
+        gate.parent.mkdir(exist_ok=True)
+        gate.write_text(format_front_matter({
+            "gate": "merge", "decision": "approved", "approver": "platform:alice",
+            "quote": "PR #1 已合并", "decided_at": "2026-12-01T10:00:00+08:00",
+            "artifacts": [],
+        }, ""), encoding="utf-8")
+        code, out, _ = run_cli(cli + ["ledger", "REQ-0001", "--write"])
+        self.assertEqual(code, 0, out)
+        code, out, _ = run_cli(cli + ["check", "REQ-0001", "--to", "closed"])
+        self.assertEqual(code, 0, out)
+
+        # 已有发布状态仍支持发布检查和直接结项。
+        code, out, _ = run_cli(cli + [
+            "transition", "REQ-0001", "releasing", "--by", "cto", "--reason", "PR 已合并",
+        ])
+        self.assertEqual(code, 0, out)
+        code, out, _ = run_cli(cli + [
+            "transition", "REQ-0001", "released", "--by", "cto", "--reason", "上线完成",
+        ])
+        self.assertEqual(code, 1, out)
+        self.assertIn("缺少闸门记录 gates/prod.md", out)
+        code, out, _ = run_cli(close)
+        self.assertEqual(code, 0, out)
+
+        snapshot = build_board_snapshot(AppContext(FRAMEWORK_ROOT, self.repo), include_checks=False)
+        item = snapshot["pipeline"]["items"][0]
+        self.assertEqual(item["state"], "closed")
+        self.assertNotIn("release", {artifact["id"] for artifact in item["artifacts"]})
+        self.assertNotIn("prod", {gate["gate"] for gate in item["gates"]})
+        self.assertNotIn("released", {step["state"] for step in item["lifecycle_steps"]})
+
     def test_s_tier_full_lifecycle_and_blocked_resume(self) -> None:
         code, out, _ = run_cli([
             "--repo", str(self.repo), "new", "req", "fix-copy",

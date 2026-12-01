@@ -126,6 +126,13 @@ effects = ["holder=human"]
 
 [[req.transitions]]
 from = "merge_gate"
+to = "closed"
+requires = ["gate_approved:merge", "artifact_valid:ledger", "findings_closed:blocker,major", "findings_linked"]
+effects = ["holder=none"]
+
+# 发布可按项目安排执行，已有发布状态仍可继续流转。
+[[req.transitions]]
+from = "merge_gate"
 to = "releasing"
 requires = ["gate_approved:merge"]
 effects = ["holder=devops"]
@@ -135,6 +142,12 @@ from = "releasing"
 to = "released"
 requires = ["artifact_valid:release", "artifact_approved:release", "gate_approved:prod"]
 effects = ["holder=cto"]
+
+[[req.transitions]]
+from = "releasing"
+to = "closed"
+requires = ["artifact_valid:ledger", "findings_closed:blocker,major", "findings_linked"]
+effects = ["holder=none"]
 
 [[req.transitions]]
 from = "released"

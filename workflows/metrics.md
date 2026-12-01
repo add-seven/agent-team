@@ -6,7 +6,7 @@
 
 ## 1. 运行台账（`ledger.md`）
 
-每个工作项在创建时由 `agentteam new` 生成 `docs/work/<ID>-<slug>/ledger.md`，在 `released` → `closed` 阶段由 CTO 运行 `agentteam ledger <ID> --write` 自动汇总数据并补写复盘。
+每个工作项在创建时由 `agentteam new` 生成 `docs/work/<ID>-<slug>/ledger.md`，在工作项关闭前由 CTO 运行 `agentteam ledger <ID> --write` 自动汇总数据并补写复盘。
 
 ### 1.1 必需章节（与 `contracts.toml` 一致）
 `ledger.md` 必须包含以下 6 个二级标题：

@@ -1,0 +1,47 @@
+#!/bin/sh
+set -eu
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+
+exec python3 -B -c '
+import os
+import sys
+import tomllib
+from pathlib import Path
+
+repo = Path(sys.argv[1])
+team_file = repo / ".agent-team" / "team.toml"
+base_branch = "main"
+allowed_roles = ["cto", "human"]
+
+if team_file.is_file():
+    with open(team_file, "rb") as f:
+        cfg = tomllib.load(f)
+    git_cfg = cfg.get("git", {})
+    base_branch = str(git_cfg.get("base_branch", "main"))
+    allowed_roles = list(git_cfg.get("push_allowed_roles", ["cto", "human"]))
+
+# 1. 检查 Agent 角色推送权限（未设置 AGENT_TEAM_ROLE 视为人类放行）
+agent_role = os.environ.get("AGENT_TEAM_ROLE", "").strip()
+if agent_role and agent_role not in allowed_roles:
+    allowed_str = ", ".join(allowed_roles)
+    print(
+        f"✗ 拒绝推送: 角色 {agent_role!r} 不在 push_allowed_roles ({allowed_str}) 中",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
+# 2. 禁止直接推送到 base_branch
+protected_ref = f"refs/heads/{base_branch}"
+for line in sys.stdin:
+    parts = line.strip().split()
+    if len(parts) < 4:
+        continue
+    remote_ref = parts[2]
+    if remote_ref == protected_ref:
+        print(
+            f"✗ 拒绝直接推送到受保护主干分支 {base_branch!r}，请推送工作项分支并由人在平台批准 PR 合并",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+' "$REPO_ROOT"

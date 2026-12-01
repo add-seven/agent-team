@@ -16,9 +16,7 @@ flowchart LR
   I -->|"CI 全绿 + impl-notes<br/>transition verifying"| V["verifying<br/>(reviewer & qa 并行)"]
   V -->|"任一方打回<br/>transition implementing"| I
   V -->|"全部 approved<br/>transition merge_gate"| M["merge_gate<br/>(human 平台批 PR)"]
-  M -->|"gate record merge<br/>transition releasing"| RG["releasing<br/>(cto/devops)"]
-  RG -->|"transition released"| RD["released<br/>(cto)"]
-  RD -->|"ledger + 经验提升<br/>transition closed"| C["closed"]
+  M -->|"确认合并 + ledger + 归档<br/>transition closed"| CL["closed"]
 ```
 
 ---
@@ -30,9 +28,8 @@ flowchart LR
 | 1. 分诊 | `triaged` | `cto` | 需求原文、`team.toml` | `status.md`、`ledger.md`、工作分支 `wi/<ID>-<slug>` | — | — | `agentteam transition <ID> implementing --by cto --reason "S 级分诊完成，派单开发"` |
 | 2. 实现 | `implementing` | `dev` | 需求原文（写入派单）、`docs/memory/conventions.md`、`pitfalls.md`、允许写范围 | 代码 + 单测、`impl-notes.md`、`evidence/dev/`（lint/typecheck/test 全绿日志） | `checklists/ready/code.md`（由 `reviewer` / `qa` 在验证前核对环境与证据） | — | `agentteam transition <ID> verifying --by cto --reason "impl-notes 与本地 CI 证据齐全"` |
 | 3. 并行验证 | `verifying` | `reviewer`（并行派单 `reviewer` + `qa`） | `reviewer`：需求描述、diff、CI 证据、`impl-notes#偏离设计`、`checklists/review.md`；<br/>`qa`：需求验收点、`team.toml#commands/env`（**禁看代码与 diff**） | `review.md`（`status = approved`）；<br/>`test-report.md`（`status = approved`）+ `evidence/qa/` + e2e 用例 | 若任一方打回：`dev` 按 `checklists/ready/review.md` / `test-report.md` 试做后进入返工 | — | 若打回：`agentteam transition <ID> implementing --by cto --reason "验证打回，进入第 N 轮返工"`；<br/>全部通过：`agentteam transition <ID> merge_gate --by cto --reason "审查与 QA 均已通过"` |
-| 4. 合并闸门 | `merge_gate` | `human` | `gates/merge.md`、PR 链接、`review.md`、`test-report.md` 摘要 | `gates/merge.md`（`decision = approved`，`approver = "platform:<人名>"`） | — | **`merge`**（人在平台批准并合并 PR，CI 全绿） | `agentteam transition <ID> releasing --by cto --reason "人已在平台批准合并"` |
-| 5. 发布确认 | `releasing` | `devops`（S 级无 `release.md` 与 `prod` 闸门，由 `cto` 确认合并后推进） | 合并提交 hash、CI 构建状态 | S 级不要求 `release.md`（`contracts.toml` 中 `release` 仅适用于 M/L），`prod` 闸门自动跳过 | — | — | `agentteam transition <ID> released --by cto --reason "S 级变更已合入主干并生效"` |
-| 6. 关闭归档 | `released` | `cto` | `status.md`、各制品头部、返工与发现项 | 更新后的 `ledger.md`（`agentteam ledger <ID> --write`）、必要时提升到 `docs/memory/` | — | — | `agentteam transition <ID> closed --by cto --reason "台账与归档完成"` |
+| 4. 合并闸门 | `merge_gate` | `human` | `gates/merge.md`、PR 链接、`review.md`、`test-report.md` 摘要 | `gates/merge.md`（`decision = approved`，`approver = "platform:<人名>"`） | — | **`merge`**（人在平台批准并合并 PR，CI 全绿） | 平台合并确认后进入归档步骤 |
+| 5. 关闭归档 | `merge_gate` | `cto` | `status.md`、各制品头部、返工与发现项 | 更新后的 `ledger.md`（`agentteam ledger <ID> --write`）、必要时提升到 `docs/memory/` | — | — | `agentteam transition <ID> closed --by cto --reason "台账与归档完成"` |
 
 ---
 
@@ -59,4 +56,4 @@ flowchart LR
    ```bash
    agentteam gate record <ID> merge --decision approved --approver "platform:<人名>" --quote "PR #<号> 已在平台批准合并"
    ```
-4. 依次推进 `releasing` → `released` → 生成台账 `agentteam ledger <ID> --write` → `closed`，最后更新看板 `agentteam board --write`。
+4. 确认合并结果，运行 `agentteam ledger <ID> --write` 并完成归档，再执行 `agentteam transition <ID> closed --by cto --reason "已合并并归档"`。最后更新看板 `agentteam board --write`。

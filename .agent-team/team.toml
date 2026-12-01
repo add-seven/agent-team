@@ -1,0 +1,138 @@
+# agent-team 项目配置
+# 由 `agentteam init` 生成，请按项目实际情况修改。
+# 所有命令都在仓库根目录执行；留空表示该项目没有此项（相关检查会跳过）。
+
+framework = "agent-team@0.5.0"
+
+[project]
+name = "agent-team"
+kind = "brownfield"            # greenfield（新项目，先走 bootstrap）| brownfield（已有项目，先走 onboarding）
+description = "Agent Team 研发协作框架与 Python CLI"
+
+[stack]
+frontend = "HTML / CSS / JavaScript（内置看板）"                  # 如 react / vue / none
+backend = "Python 3.11+"                   # 如 node / python / go
+database = "none"                  # 如 postgres / mysql / none
+notes = ""
+
+[commands]
+install = ""                   # 如 "pnpm install"
+lint = ""                      # 如 "pnpm lint"
+typecheck = ""                 # 如 "pnpm tsc --noEmit"
+test = "python3 -B -m unittest discover -s tests"                      # 如 "pnpm test"
+e2e = ""                       # 如 "pnpm e2e"
+build = ""                     # 如 "pnpm build"
+sast = ""                      # 如 "semgrep --config auto --error"
+deps_audit = ""                # 如 "pnpm audit --audit-level high"
+
+[env]
+up = ""                        # 如 "docker compose up -d --wait"
+seed = ""                      # 如 "pnpm db:seed"
+down = ""                      # 如 "docker compose down -v"
+url = ""                       # 如 "http://localhost:3000"
+test_accounts = ""             # 测试账号说明文件路径，只能是假数据
+
+[paths]
+# 命中这些路径的改动：安全工程师强制介入，且至少升级为 M 级
+sensitive = [
+  "scripts/lib/execution_gates.py",
+  "scripts/lib/security_cmd.py",
+  "scripts/lib/state_store.py",
+  ".agent-team/role-scopes.toml",
+  ".githooks/**",
+  "**/migrations/**",
+  ".github/workflows/**",
+  "**/*secret*",
+  "**/*permission*",
+]
+
+[roles]
+enabled = ["cto", "pm", "architect", "ui", "dev", "reviewer", "qa", "security", "devops"]
+
+[models]
+# 可选：逻辑档位别名 → 宿主实际模型名；留空则所有角色继承当前宿主会话模型
+# gpt-pro = "gpt-5-codex (high)"
+# gpt-fast = "gpt-5-mini (medium)"
+# gemini-pro = "gemini-pro"
+# gemini-fast = "gemini-flash"
+
+[role_models]
+# 可选：按角色指定首选/降级模型别名（支持 primary、s_tier、fallback）；留空则继承宿主默认模型
+# cto = { primary = "gpt-pro", fallback = "gpt-fast" }
+# pm = { primary = "gpt-fast", fallback = "gpt-pro" }
+# architect = { primary = "gpt-pro", fallback = "gemini-pro" }
+# ui = { primary = "gemini-pro", fallback = "gemini-fast" }
+# dev = { primary = "gpt-pro", s_tier = "gpt-fast", fallback = "gpt-fast" }
+# reviewer = { primary = "gemini-pro", s_tier = "gpt-pro", fallback = "gpt-pro" }
+# qa = { primary = "gpt-pro", fallback = "gpt-fast" }
+# security = { primary = "gpt-pro", fallback = "gemini-pro" }
+# devops = { primary = "gpt-fast", fallback = "gpt-pro" }
+
+[role_skills]
+# 按角色白名单挂载方法论协议（相对 .agent-team/kit/ 的 methods/*.md）或宿主已安装的外部 Skill 名。
+# 优先级：外部/方法论 Skill 只指导思考与动手技法；目录、制品、Git、状态、写范围一律以 agent-team 契约为准。
+# 禁止在此挂载会接管全局流程或 Git 分支/提交的外部编排类 Skill。
+cto = []
+pm = ["methods/grill-me.md"]
+architect = ["methods/grill-me.md"]
+ui = ["frontend-design"]
+dev = ["methods/tdd.md"]
+reviewer = []
+qa = []
+security = []
+devops = []
+
+[gates]
+S = ["merge"]
+M = ["prd", "ui", "merge"]
+L = ["prd", "adr", "ui", "merge", "prod"]
+
+[execution_gates]
+# 受控执行入口启用后，将可信配置副本传给 verify-merge / verify-release。
+repository = ""          # 项目稳定标识，例如 "team/repository"
+merge_targets = []       # 例如 ["main", "develop"]
+production_targets = []  # 例如 ["production/backend"]
+release_source_ref = ""  # 例如 "refs/heads/main" 或 "refs/remotes/origin/main"
+
+[tiering]
+s_max_files = 3                # S 级最多改动文件数（参考值，CTO 定级时使用）
+
+[budget]
+max_tokens_per_item = 2000000
+max_rework_rounds = 3
+max_handoff_rounds = 2
+
+[git]
+base_branch = "main"
+branch_pattern = "wi/{id}-{slug}"
+hotfix_pattern = "hotfix/{id}-{slug}"
+merge_strategy = "no-ff"
+push_allowed_roles = ["cto", "human"]
+require_trailers = ["Work-Item", "Role"]
+max_file_kb = 1024
+lfs_patterns = ["docs/work/*/evidence/**/*.mp4", "docs/work/*/evidence/**/*.mov"]
+
+[state]
+mode = "branch"                # branch（独立状态分支，全局唯一真相，推荐）| worktree（传统工作树文件）
+branch = "agent-team/state"    # 独立状态分支名（无工作树 Git plumbing 读写）
+remote = "origin"              # 远端名（供 agentteam state pull / push 使用）
+
+[tracking]
+wip_limit = 3
+blocked_escalate_hours = 24
+stale_hours = 72
+debt_every_n_items = 4
+
+[board]
+type = "none"                  # none | markdown | feishu-base | github-projects
+output = "docs/work/BOARD.md"  # markdown 看板输出位置（type = none 时也会生成）
+html_output = "docs/work/BOARD.html"  # 静态 HTML 看板默认导出路径（agentteam board --html）
+intake_writable = true
+hide_security_details = true
+
+[ui]
+tool = "penpot"                # penpot | figma | none
+project_url = ""
+
+[baseline]
+dir = ".agent-team/baseline"   # 接入阶段的存量问题豁免清单

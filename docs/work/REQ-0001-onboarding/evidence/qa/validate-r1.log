@@ -1,0 +1,12 @@
+cmd: python3 -B .agent-team/kit/scripts/agentteam.py validate REQ-0001
+[REQ-0001-onboarding] 通过
+  ✓ status.md: 头部字段
+  ✓ status.md: 必需章节
+  ✓ ledger.md: 头部字段
+  ✓ ledger.md: 必需章节
+  ✓ test-report.md: 头部字段
+  ✓ test-report.md: 必需章节
+  ✓ test-report.md: 占位符
+  ✓ test-report.md: 证据
+
+exit_code: 0

@@ -14,9 +14,9 @@
 
 ---
 
-## 2. 工作项关闭时的记忆提升流程（`released` → `closed`）
+## 2. 工作项关闭时的记忆提升流程
 
-每个工作项在 `released` 进入 `closed` 前，CTO 必须执行一次「记忆提升」检查，决定哪些内容值得写入 `docs/memory/`：
+每个工作项在进入 `closed` 前，CTO 必须执行一次「记忆提升」检查，决定哪些内容值得写入 `docs/memory/`：
 
 1. **架构决策（`docs/memory/adr/`）**：
    - 检查本工作项是否产生新 ADR 或取代旧 ADR；确认已过 `adr` 闸门的 ADR 状态已更新为接受，并在被取代的旧 ADR 中标注 `superseded_by`。
