@@ -189,6 +189,45 @@ class TestStateBranch(RepoTestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(json.loads(out)["header"]["state"], "closed")
 
+        # 验证已 closed 项不再污染全局待办，且 impl-notes(in_review)/无返工 handoff 不再误报未完成
+        snap_closed = build_board_snapshot(AppContext(FRAMEWORK_ROOT, self.repo), include_checks=False)
+        self.assertEqual(snap_closed["todos"], [])
+        closed_item = snap_closed["pipeline"]["items"][0]
+        self.assertEqual(closed_item["handoffs"], [])
+        impl_art = next(a for a in closed_item["artifacts"] if a["id"] == "impl-notes")
+        self.assertEqual(impl_art["bucket"], "done")
+
+        # 模拟另一分支或旧工作树存在尚未迁入 state 分支的新工作项 -> 看板兜底发现并标 unmigrated=True
+        unmig_dir = self.repo / "docs" / "work" / "REQ-0099-unmigrated"
+        unmig_dir.mkdir(parents=True, exist_ok=True)
+        (unmig_dir / "status.md").write_text(
+            format_front_matter(
+                {
+                    "id": "REQ-0099",
+                    "type": "req",
+                    "title": "旧会话测试任务",
+                    "slug": "unmigrated",
+                    "tier": "S",
+                    "priority": "P1",
+                    "state": "implementing",
+                    "holder": "dev",
+                    "branch": "wi/REQ-0099-unmigrated",
+                    "has_ui": False,
+                    "sensitive": False,
+                    "created": "2026-12-01T10:00:00+08:00",
+                    "updated": "2026-12-01T10:05:00+08:00",
+                },
+                "\n## 状态历史\n\n| 时间 | 从 | 到 | 操作者 | 依据 |\n|---|---|---|---|---|\n",
+            ),
+            encoding="utf-8",
+        )
+        snap_unmig = build_board_snapshot(AppContext(FRAMEWORK_ROOT, self.repo), include_checks=False)
+        by_id = {x["id"]: x for x in snap_unmig["pipeline"]["items"]}
+        self.assertIn("REQ-0099", by_id)
+        self.assertTrue(by_id["REQ-0099"]["unmigrated"])
+        self.assertEqual(by_id["REQ-0099"]["bucket"], "in_progress")
+        self.assertTrue(any(t["work_item"] == "REQ-0099" for t in snap_unmig["todos"]))
+
         code, out, _ = run_cli(["--repo", str(self.repo), "state", "log", "REQ-0001"])
         self.assertEqual(code, 0, out)
         self.assertIn("transition released -> closed", out)

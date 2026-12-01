@@ -482,7 +482,7 @@
           <span>
             ${openBM > 0 ? `<span class="pill pill-danger">${openBM} blocker/major</span>` : ""}
             ${it.rounds && it.rounds.rework > 0 ? `<span class="pill pill-warn">R${it.rounds.rework}</span>` : ""}
-            ${it.worktree_behind ? `<span class="pill pill-danger" title="当前工作树 status.md 落后于分支 ${esc(it.source)}">工作树滞后</span>` : (!it.can_mutate && it.bucket !== "done" ? `<span class="pill" title="位于分支 ${esc(it.source)}">跨分支</span>` : "")}
+            ${it.unmigrated ? `<span class="pill pill-warn" title="此工作项尚未迁入状态分支，请运行 agentteam state migrate">未迁入状态分支</span>` : (it.worktree_behind ? `<span class="pill pill-danger" title="当前工作树 status.md 落后于分支 ${esc(it.source)}">工作树滞后</span>` : (!it.can_mutate && it.bucket !== "done" ? `<span class="pill" title="位于分支 ${esc(it.source)}">跨分支</span>` : ""))}
           </span>
           <span title="Token ${fmtTokens(it.budget && it.budget.tokens_used)} / ${fmtTokens(it.budget && it.budget.tokens_limit)}">
             ${pct}%<span class="mini-bar"><span class="${tokCls}" style="width:${pct}%"></span></span>
@@ -567,7 +567,7 @@
 
     const tbl = document.getElementById("todosTable");
     if (!filtered.length) {
-      tbl.innerHTML = `<tbody><tr><td class="empty-state">无匹配的执行待办事项</td></tr></tbody>`;
+      tbl.innerHTML = `<tbody><tr><td class="empty-state">当前无活跃工作项的匹配待办（已关闭工作项的历史记录可在「全部工作项」中点开查看）</td></tr></tbody>`;
       return;
     }
     tbl.innerHTML = `

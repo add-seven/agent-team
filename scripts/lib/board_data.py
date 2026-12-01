@@ -33,6 +33,10 @@ from .validate_cmd import extract_sections, validate_artifact_file
 TERMINAL_STATES = {"closed", "cancelled", "rejected"}
 TODO_STATES = {"reported", "open", "triaged"}
 NON_WIP_STATES = TERMINAL_STATES | TODO_STATES | {"on_hold"}
+# 验证类制品的 dev 接手试做仅在被打回返工（changes_requested）或已存在记录时才适用
+_REWORK_ONLY_HANDOFF_ARTIFACTS = {"review", "test-report", "security"}
+# states.toml 仅要求 artifact_ready（in_review 或 approved）即算就绪完成的制品
+_READY_IS_DONE_ARTIFACTS = {"impl-notes"}
 
 _AC_ID_RE = re.compile(r"\b(AC-\d+)\b")
 _AC_HEADING_RE = re.compile(r"^#{2,4}\s+(AC-\d+)\s*[：:\-—]?\s*(.*)$")
@@ -426,6 +430,7 @@ def _collect_latest_sources(ctx: AppContext) -> list[dict[str, Any]]:
             return branch_files_cache[br]
 
         out: list[dict[str, Any]] = []
+        seen_state_ids: set[str] = set()
         for dir_name in sorted(by_dir.keys()):
             overlay = by_dir[dir_name]
             raw_st = overlay.get("status.md")
@@ -438,6 +443,7 @@ def _collect_latest_sources(ctx: AppContext) -> list[dict[str, Any]]:
             wid = str(sdata.get("id", "")).strip()
             if not wid:
                 continue
+            seen_state_ids.add(wid)
 
             wdir = ctx.find_work_dir_optional(wid)
             art_source = "worktree" if wdir is not None else ""
@@ -470,7 +476,64 @@ def _collect_latest_sources(ctx: AppContext) -> list[dict[str, Any]]:
                 "in_worktree": wdir is not None,
                 "can_mutate": True,
                 "worktree_behind": False,
+                "unmigrated": False,
             })
+
+        # 兜底发现：若工作区或其他本地分支存在尚未迁入 agent-team/state 的新工作项，避免静默遗漏
+        fallback_best: dict[str, dict[str, Any]] = {}
+
+        def _consider_unmigrated(sdata: dict[str, Any], body: str, src: _WorkItemSource, dname: str) -> None:
+            wid = str(sdata.get("id", "")).strip()
+            if not wid or wid in seen_state_ids:
+                return
+            upd = str(sdata.get("updated", "")).strip()
+            prev = fallback_best.get(wid)
+            if prev is None or upd > prev["updated"] or (upd == prev["updated"] and src.source == "worktree"):
+                fallback_best[wid] = {
+                    "id": wid,
+                    "dir_name": dname,
+                    "data": sdata,
+                    "body": body,
+                    "source_obj": src,
+                    "source": src.source,
+                    "updated": upd,
+                    "in_worktree": src.source == "worktree",
+                    "can_mutate": False,
+                    "worktree_behind": False,
+                    "unmigrated": True,
+                }
+
+        work_root = ctx.work_root()
+        if work_root.is_dir():
+            for wdir in sorted(work_root.iterdir()):
+                if not wdir.is_dir() or not (wdir / "status.md").is_file():
+                    continue
+                try:
+                    sdata, body = ctx.load_status(wdir)
+                except Exception:
+                    continue
+                rel_prefix = wdir.relative_to(ctx.repo_root).as_posix()
+                _consider_unmigrated(sdata, body, _WorkItemSource(ctx.repo_root, "worktree", rel_prefix, work_dir=wdir), wdir.name)
+
+        for branch in sorted(local_branches):
+            if branch == ctx.state_branch:
+                continue
+            files = _get_branch_files(branch)
+            for sf in files:
+                if not sf.endswith("/status.md"):
+                    continue
+                raw = git_show_file(ctx.repo_root, branch, sf)
+                if not raw:
+                    continue
+                try:
+                    sdata, body = parse_front_matter(raw)
+                except FrontMatterError:
+                    continue
+                wprefix = sf.rsplit("/status.md", 1)[0]
+                dname = wprefix.split("/")[-1]
+                _consider_unmigrated(sdata, body, _WorkItemSource(ctx.repo_root, branch, wprefix, branch_files=files), dname)
+
+        out.extend(fallback_best.values())
         return sorted(out, key=lambda x: x["id"])
 
     # worktree 兼容模式：扫描工作区与全部本地分支（跳过状态分支自身）
@@ -741,7 +804,12 @@ def _build_rich_item(
         if stale_inputs:
             has_stale_artifacts = True
 
-        exec_bucket = "done" if art_status == "approved" else ("todo" if not exists else "in_progress")
+        is_art_done = (
+            art_status in ("in_review", "approved")
+            if aid in _READY_IS_DONE_ARTIFACTS
+            else art_status == "approved"
+        )
+        exec_bucket = "done" if is_art_done else ("todo" if not exists else "in_progress")
         artifacts_out.append({
             "id": aid,
             "file": fname,
@@ -756,11 +824,14 @@ def _build_rich_item(
         })
 
     # 2. 接手验收（handoff）
+    art_status_map = {a["id"]: a["status"] for a in artifacts_out}
     handoffs_out: list[dict[str, Any]] = []
     seen_handoff_files: set[str] = set()
     for aid, acfg in contracts.get("artifacts", {}).items():
         if not acfg.get("consumers") or not is_artifact_applicable(aid, d, contracts):
             continue
+        is_rework_only = aid in _REWORK_ONLY_HANDOFF_ARTIFACTS
+        parent_art_st = art_status_map.get(aid, "missing")
         art_file = acfg.get("file", "")
         cur_ver: str | None = None
         if src.is_worktree and src.work_dir is not None and art_file and (src.work_dir / art_file).is_file():
@@ -769,8 +840,11 @@ def _build_rich_item(
         for consumer in get_applicable_consumers(aid, d, contracts, team):
             role = consumer["role"]
             rel_h = f"handoff/{aid}--{role}.md"
-            seen_handoff_files.add(rel_h)
             exists = src.exists(rel_h)
+            # review/test-report/security 的 dev 接手仅在打回返工或已有文件时适用
+            if is_rework_only and not exists and parent_art_st != "changes_requested":
+                continue
+            seen_handoff_files.add(rel_h)
             verdict = "missing"
             target_ver = ""
             is_current = True
@@ -1035,6 +1109,7 @@ def _build_rich_item(
         "in_worktree": rec["in_worktree"],
         "can_mutate": rec["can_mutate"],
         "worktree_behind": bool(rec.get("worktree_behind", False)),
+        "unmigrated": bool(rec.get("unmigrated", False)),
         "has_ui": has_ui,
         "sensitive": sensitive,
         "masked": mask_sensitive,
@@ -1296,10 +1371,10 @@ def build_board_snapshot(ctx: AppContext, include_checks: bool = True) -> dict[s
     done_items = [it for it in items if it["bucket"] == "done"]
     on_hold_items = [it for it in non_terminal if it["state"] == "on_hold"]
 
-    # 汇总全局细分执行待办
+    # 汇总全局细分执行待办（仅汇总非终态活跃工作项，已关闭工作项的历史记录保留在其详情抽屉内）
     all_todos: list[dict[str, Any]] = []
     for it in items:
-        if it["state"] in ("cancelled", "rejected"):
+        if it["state"] in TERMINAL_STATES:
             continue
         all_todos.extend(it["execution_todos"])
 
