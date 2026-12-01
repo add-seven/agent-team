@@ -51,4 +51,6 @@ author_role = "cto"
 
 ## 复盘
 
-<!-- 关闭工作项时由 CTO 填写：做得好的地方、可改进之处、已提升到 docs/memory/（ADR / pitfalls / conventions / roles）的条目清单。 -->
+- PR #2 已将存量接入候选 `5190535` 合入主干，保留已登记的 onboarding 人工批准。结项修复随 PR #3 入主干后，恢复并核验了原候选的祖先关系。
+- `transition REQ-0001 closed --dry-run` 与实际结项均退出 0。此次接入启用的历史豁免为 0 项。
+- 后续接入验收覆盖从初始化、批准、合入到使用固定 Kit 实际结项的完整路径。源状态机与固定 Kit 同步检查已纳入本次修复证据。[接入 PR](https://github.com/add-seven/agent-team/pull/2) · [结项修复 PR](https://github.com/add-seven/agent-team/pull/3)
