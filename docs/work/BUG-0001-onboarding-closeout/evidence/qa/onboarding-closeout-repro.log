@@ -1,0 +1,167 @@
+Fixture directory: /var/folders/cd/m4x3jyb17552kpy8dpt8_q400000gn/T/agentteam-qa-onboarding.JIA3GbbPLP/fixture
+Kit bytes: git archive HEAD .agent-team | tar -xf - -C "$QA_FIXTURE"
+Host fixture ref: 37613ea839fbc20e1bae4a19aeae89441c8e3a82
+
+$ python3 --version
+Python 3.13.0
+exit_code=0
+
+$ git --version
+git version 2.50.1 (Apple Git-155)
+exit_code=0
+
+$ git init -b main
+Initialized empty Git repository in /private/var/folders/cd/m4x3jyb17552kpy8dpt8_q400000gn/T/agentteam-qa-onboarding.JIA3GbbPLP/fixture/.git/
+exit_code=0
+
+$ git add -- .agent-team
+exit_code=0
+
+$ git commit -qm chore(test): load frozen kit into disposable fixture
+exit_code=0
+
+$ python3 -B .agent-team/kit/scripts/agentteam.py new req onboarding --title QA-onboarding-fixture --tier S --priority P0 --no-ui --branch
+✓ 已创建工作项 REQ-0001
+  目录: docs/work/REQ-0001-onboarding
+  分支: wi/REQ-0001-onboarding
+  文件: meta.toml, agent-team/state:work/REQ-0001-onboarding/status.md, agent-team/state:work/REQ-0001-onboarding/ledger.md
+exit_code=0
+
+$ python3 -B .agent-team/kit/scripts/agentteam.py gate request REQ-0001 onboarding
+=== 闸门审批请求：已有项目接入完成 (onboarding) ===
+工作项: REQ-0001 (QA-onboarding-fixture)
+轮次: 1
+被审制品: 无
+接手验收: 无
+未关闭发现项: 0
+通道: chat — 请在对话中回复：批准/驳回 + 理由
+记录文件: agent-team/state:work/REQ-0001-onboarding/gates/onboarding.md
+exit_code=0
+
+$ python3 -B .agent-team/kit/scripts/agentteam.py gate record REQ-0001 onboarding --decision approved --approver QA-fixture-human --quote synthetic approval
+✓ 已记录闸门 onboarding 决定: approved（审批人: QA-fixture-human，位置: agent-team/state:work/REQ-0001-onboarding/gates/onboarding.md）
+exit_code=0
+
+$ git add -- docs/work/REQ-0001-onboarding/meta.toml
+exit_code=0
+
+$ git commit -qm chore(test): record synthetic onboarding candidate
+exit_code=0
+
+Synthetic candidate: 55843b110ecd873a120660d54e8e693a27ca88b7
+
+$ git switch main
+Switched to branch 'main'
+exit_code=0
+
+$ git merge --no-ff --no-edit wi/REQ-0001-onboarding
+Merge made by the 'ort' strategy.
+ docs/work/REQ-0001-onboarding/meta.toml | 7 +++++++
+ 1 file changed, 7 insertions(+)
+ create mode 100644 docs/work/REQ-0001-onboarding/meta.toml
+exit_code=0
+
+$ git merge-base --is-ancestor 55843b110ecd873a120660d54e8e693a27ca88b7 main
+exit_code=0
+
+$ git show agent-team/state:work/REQ-0001-onboarding/gates/onboarding.md
++++
+work_item = "REQ-0001"
+artifact = "gate"
+author_role = "cto"
+gate = "onboarding"
+decision = "approved"
+approver = "QA-fixture-human"
+quote = "synthetic approval"
+decided_at = "2026-12-01T20:58:49+08:00"
+artifacts = []
+status = "approved"
+round = 1
+inputs = []
++++
+
+## 结论摘要
+
+<!-- 一段话交代：本次请求通过哪道闸门、工作项当前进展、是否全部满足前置校验与下游接手验收，以及需要人类做什么（chat 闸门：在对话中回复「批准/驳回 + 理由」；platform 闸门：前往代码托管平台亲自批准 PR 或触发生产部署）。 -->
+
+## 关键决策
+
+<!-- 提炼本次制品中最需要人类拍板的 2–5 个核心决策点（如范围取舍、架构选型、交互方案、权限或发布策略），附推荐选项。 -->
+
+## 风险
+
+<!-- 列出已知风险、未覆盖范围、被 deferred 的发现项及缓解措施；若存在争议或评审会分歧，附上各角色立场链接。 -->
+
+## 证据
+
+<!-- 列出被审批制品版本链接、下游接手记录（handoff/*）结论、CI / 测试 / 安全扫描证据路径与 `agentteam validate` 结果。 -->
+
+## 审批记录
+
+<!-- 由 `agentteam gate record` 写入后同步摘要：审批人、决定（approved / rejected）、时间与原话引用；如驳回，注明返工要求。 -->
+- [2026-12-01T20:58:49+08:00] Round 1 | approved | QA-fixture-human | synthetic approval
+exit_code=0
+
+$ python3 -B .agent-team/kit/scripts/agentteam.py state show REQ-0001
++++
+id = "REQ-0001"
+type = "req"
+title = "QA-onboarding-fixture"
+slug = "onboarding"
+tier = "S"
+priority = "P0"
+state = "triaged"
+holder = "cto"
+branch = "wi/REQ-0001-onboarding"
+has_ui = false
+sensitive = false
+merge_scope = []
+created = "2026-12-01T20:58:44+08:00"
+updated = "2026-12-01T20:58:44+08:00"
+severity = ""
+escaped_from = ""
+
+[verifying]
+review = "pending"
+qa = "pending"
+security = "na"
+
+[rounds]
+rework = 0
+handoff = 0
+reopen = 0
+
+[blocked]
+reason = ""
+unblock_by = ""
+since = ""
+resume_to = ""
+
+[links]
+bugs = []
+debts = []
+adrs = []
+parent = ""
+
+[budget]
+tokens_used = 0
+tokens_limit = 2000000
++++
+
+## 状态历史
+
+| 时间 | 从 | 到 | 操作者 | 依据 |
+|---|---|---|---|---|
+| 2026-12-01T20:58:44+08:00 | — | triaged | cto | 创建工作项 |
+
+exit_code=0
+
+$ python3 -B .agent-team/kit/scripts/agentteam.py check REQ-0001 --to closed
+REQ-0001 当前状态 'triaged' 没有匹配的可用迁移
+exit_code=1
+
+$ python3 -B .agent-team/kit/scripts/agentteam.py transition REQ-0001 closed --by cto --reason QA-isolated-reproduction --dry-run
+✗ 不允许的迁移: triaged -> closed（类型 req，级别 S）
+exit_code=1
+
+State SHA before/after dry-run: 5c5740a258fe9c729d4b199e03656b9343cc94e5 / 5c5740a258fe9c729d4b199e03656b9343cc94e5

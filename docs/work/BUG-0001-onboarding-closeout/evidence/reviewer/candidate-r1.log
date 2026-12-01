@@ -1,0 +1,32 @@
+$ git rev-parse HEAD
+2647934c609fd8c35e99be1a012ec220fa99d144
+exit_code=0
+
+$ git diff --check 07591af..2647934 -- scripts tests workflows .agent-team/kit
+exit_code=0
+
+$ git diff-tree --no-commit-id --name-only -r 2647934
+.agent-team/kit/scripts/lib/state_cmd.py
+.agent-team/kit/workflows/states.toml
+workflows/states.toml
+exit_code=0
+
+$ cmp scripts/lib/state_cmd.py .agent-team/kit/scripts/lib/state_cmd.py
+exit_code=0
+
+$ cmp workflows/states.toml .agent-team/kit/workflows/states.toml
+exit_code=0
+
+$ python3 -B .agent-team/kit/scripts/agentteam.py doctor
+agentteam doctor: 通过
+  ✓ Python 版本: 3.13.0
+  ✓ Git 可用: git version 2.50.1 (Apple Git-155)
+  ✓ team.toml 字段
+  ✓ 框架版本: agent-team@0.5.0
+  ✓ Git 钩子路径: .githooks
+  ✓ 契约模板自检
+  ✓ 契约接手方自检
+  ✓ 状态机引用自检
+  ✓ ADR 索引同步: 已收录 1 条
+  ✓ 独立状态分支: agent-team/state
+exit_code=0

@@ -15,6 +15,7 @@
 #   evidence_covers:<artifact>:<cmd>[,..] 证据中包含 team.toml [commands] 中这些命令（命令为空则跳过）且退出码为 0
 #   verifying_done                        [verifying] 中每项为 approved，或该项不适用且为 na
 #   field:<dotted.path>                   status.md 中该字段非空
+#   onboarding_closeout                  存量接入闸门已批准，工作分支已进入明确目标主干
 #   bug_regression                        bug.md 头部 regression_before_exit ≠ 0 且 regression_after_exit = 0
 #
 # 效果（effects）：
@@ -83,6 +84,13 @@ to = "implementing"
 tiers = ["S"]
 requires = ["field:title", "field:tier"]
 effects = ["holder=dev"]
+
+[[req.transitions]]
+from = "triaged"
+to = "closed"
+tiers = ["S"]
+requires = ["onboarding_closeout", "artifact_valid:ledger", "findings_closed:blocker,major", "findings_linked"]
+effects = ["holder=none"]
 
 [[req.transitions]]
 from = "defining"
