@@ -43,6 +43,22 @@ def file_short_hash(repo: Path, rel_path: str) -> str | None:
     return val if val else None
 
 
+def file_short_hash_at_rev(repo: Path, rev: str, rel_path: str) -> str | None:
+    """获取指定分支/提交中文件最后一次提交的短 hash；若不存在则返回 None。"""
+    proc = run_git(["log", "-1", "--format=%h", rev, "--", rel_path], cwd=repo, check=False)
+    if proc.returncode != 0:
+        return None
+    val = proc.stdout.strip()
+    return val if val else None
+
+
+def git_common_dir(repo: Path) -> Path:
+    """返回所有 worktree 共享的公共 .git 目录绝对路径。"""
+    proc = run_git(["rev-parse", "--git-common-dir"], cwd=repo, check=True)
+    raw = Path(proc.stdout.strip())
+    return raw.resolve() if raw.is_absolute() else (repo / raw).resolve()
+
+
 def file_is_dirty(repo: Path, rel_path: str) -> bool:
     """判断文件是否有未提交改动或未追踪。"""
     proc = run_git(["status", "--porcelain", "--", rel_path], cwd=repo, check=False)

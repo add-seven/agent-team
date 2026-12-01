@@ -17,6 +17,10 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Fetch agent-team state branch (if present)
+        run: |
+          git fetch origin refs/heads/agent-team/state:refs/heads/agent-team/state 2>/dev/null || true
+
       - name: Run agentteam guard
         run: |
           python3 .agent-team/kit/scripts/agentteam.py guard --range "origin/${{ github.base_ref }}..HEAD"

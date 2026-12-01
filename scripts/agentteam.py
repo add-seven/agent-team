@@ -17,6 +17,7 @@ from lib.execution_gates import cmd_verify_merge, cmd_verify_release
 from lib.git_utils import GitError
 from lib.project_cmd import cmd_adr_index, cmd_board, cmd_doctor, cmd_init, cmd_ledger, cmd_upgrade
 from lib.security_cmd import cmd_commit_msg, cmd_guard, cmd_scope, cmd_secrets
+from lib.state_branch_cmd import cmd_state
 from lib.state_cmd import cmd_check, cmd_transition
 from lib.toml_io import FrontMatterError
 from lib.validate_cmd import cmd_validate
@@ -237,6 +238,52 @@ def build_parser() -> argparse.ArgumentParser:
     p_adr = sub.add_parser("adr-index", help="扫描 docs/memory/adr/ 并自动更新 README.md 索引表")
     _add_common_flags(p_adr)
     p_adr.set_defaults(func=cmd_adr_index)
+
+    # state
+    p_st = sub.add_parser("state", help="独立状态分支管理（init / show / set / migrate / pull / push / log）")
+    _add_common_flags(p_st)
+    st_sub = p_st.add_subparsers(dest="state_action", required=True)
+
+    p_st_init = st_sub.add_parser("init", help="初始化独立状态分支（默认 agent-team/state）")
+    _add_common_flags(p_st_init)
+    p_st_init.set_defaults(func=cmd_state)
+
+    p_st_show = st_sub.add_parser("show", help="读取工作项状态文件内容")
+    _add_common_flags(p_st_show)
+    p_st_show.add_argument("id", help="工作项 ID")
+    p_st_show.add_argument("--file", default="status.md", help="文件名，如 status.md / ledger.md / gates/prd.md")
+    p_st_show.set_defaults(func=cmd_state)
+
+    p_st_set = st_sub.add_parser("set", help="安全更新状态白名单字段（禁止直接修改 state）")
+    _add_common_flags(p_st_set)
+    p_st_set.add_argument("id", help="工作项 ID")
+    p_st_set.add_argument("key", help="点分字段名，如 verifying.review / budget.tokens_used / escaped_from / merge_scope")
+    p_st_set.add_argument("value", help="新值（数组支持 JSON 或逗号分隔）")
+    p_st_set.add_argument("--by", default="cto", help="操作者（cto 或 human）")
+    p_st_set.add_argument("--reason", default="", help="修改说明")
+    p_st_set.set_defaults(func=cmd_state)
+
+    p_st_mig = st_sub.add_parser("migrate", help="将工作区与全部本地分支的存量状态收敛迁移到独立状态分支")
+    _add_common_flags(p_st_mig)
+    p_st_mig.add_argument("--delete-worktree-copies", action="store_true", help="迁移后清理当前工作树冗余的 status.md / ledger.md / gates/*.md")
+    p_st_mig.add_argument("--dry-run", action="store_true", help="仅预览迁移计划不写入")
+    p_st_mig.set_defaults(func=cmd_state)
+
+    p_st_pull = st_sub.add_parser("pull", help="从远端拉取并快进更新独立状态分支")
+    _add_common_flags(p_st_pull)
+    p_st_pull.add_argument("--remote", default=None, help="远端名（默认读取 team.toml [state].remote）")
+    p_st_pull.set_defaults(func=cmd_state)
+
+    p_st_push = st_sub.add_parser("push", help="推送独立状态分支到远端")
+    _add_common_flags(p_st_push)
+    p_st_push.add_argument("--remote", default=None, help="远端名（默认读取 team.toml [state].remote）")
+    p_st_push.set_defaults(func=cmd_state)
+
+    p_st_log = st_sub.add_parser("log", help="查看独立状态分支审计提交历史")
+    _add_common_flags(p_st_log)
+    p_st_log.add_argument("id", nargs="?", default=None, help="可选工作项 ID 过滤")
+    p_st_log.add_argument("--limit", type=int, default=20, help="返回条数上限（默认 20）")
+    p_st_log.set_defaults(func=cmd_state)
 
     return parser
 

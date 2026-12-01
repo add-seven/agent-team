@@ -65,6 +65,9 @@ class RepoTestCase(unittest.TestCase):
             FRAMEWORK_ROOT / "templates" / "project" / "agent-team" / "team.toml",
             at_dir / "team.toml",
         )
+        # 既有存量测试直接读写工作树 status.md，显式使用 worktree 兼容模式；独立状态分支模式由 test_state_branch.py 专项覆盖
+        t_raw = (at_dir / "team.toml").read_text(encoding="utf-8").replace('mode = "branch"', 'mode = "worktree"', 1)
+        (at_dir / "team.toml").write_text(t_raw, encoding="utf-8")
         shutil.copy2(
             FRAMEWORK_ROOT / "templates" / "project" / "agent-team" / "role-scopes.toml",
             at_dir / "role-scopes.toml",

@@ -12,10 +12,12 @@ write = [
 [scopes.cto]
 write = [
   "docs/work/*/status.md",
+  "docs/work/*/meta.toml",
   "docs/work/*/ledger.md",
   "docs/work/*/gates/**",
   "docs/work/*/debt.md",
   "docs/work/BOARD.md",
+  "docs/work/BOARD.html",
   "docs/memory/**",
   ".agent-team/team.toml",
 ]

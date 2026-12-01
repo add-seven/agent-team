@@ -172,10 +172,19 @@ def _verify_merge(ctx: AppContext, args: Any) -> dict[str, Any]:
     force_security = any(match_any(path, sensitive_paths) for path in changed)
     for work_id in args.work_item:
         directory = _work_dir(ctx, work_id)
+        meta_path = directory / "meta.toml"
         status_path = directory / "status.md"
-        _checked_blob(ctx, result, status_path)
-        status_paths.add(status_path.relative_to(ctx.repo_root).as_posix())
-        status, _ = ctx.load_status(directory)
+        if meta_path.is_file():
+            _checked_blob(ctx, result, meta_path)
+            status_paths.add(meta_path.relative_to(ctx.repo_root).as_posix())
+            status = load_toml_file(meta_path)
+            if status_path.is_file():
+                _checked_blob(ctx, result, status_path)
+                status_paths.add(status_path.relative_to(ctx.repo_root).as_posix())
+        else:
+            _checked_blob(ctx, result, status_path)
+            status_paths.add(status_path.relative_to(ctx.repo_root).as_posix())
+            status, _ = ctx.load_status(directory)
         scope = status.get("merge_scope", [])
         if status.get("id") != work_id or status.get("type") != work_id.split("-")[0].lower():
             raise GateRejected(f"{work_id} 的状态文件与工作项不匹配")

@@ -110,6 +110,11 @@ require_trailers = ["Work-Item", "Role"]
 max_file_kb = 1024
 lfs_patterns = ["docs/work/*/evidence/**/*.mp4", "docs/work/*/evidence/**/*.mov"]
 
+[state]
+mode = "branch"                # branch（独立状态分支，全局唯一真相，推荐）| worktree（传统工作树文件）
+branch = "agent-team/state"    # 独立状态分支名（无工作树 Git plumbing 读写）
+remote = "origin"              # 远端名（供 agentteam state pull / push 使用）
+
 [tracking]
 wip_limit = 3
 blocked_escalate_hours = 24

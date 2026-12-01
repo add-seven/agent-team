@@ -204,7 +204,10 @@
       modeBadge.textContent = "静态只读快照 (--html)";
       modeBadge.className = "badge badge-warn";
     }
-    document.getElementById("updatedSub").textContent = `快照时间: ${snap.generated_at || "—"} · 跨分支自动聚合（工作区 + wi/* + hotfix/*）`;
+    const stateInfo = meta.state_mode === "branch"
+      ? `独立状态分支: ${meta.state_branch || "agent-team/state"}（全局唯一真相，不受切分支影响）`
+      : `worktree 兼容模式（跨全部本地分支聚合）`;
+    document.getElementById("updatedSub").textContent = `快照时间: ${snap.generated_at || "—"} · ${stateInfo}`;
 
     const dirty = meta.dirty_work_files || [];
     const dirtyBtn = document.getElementById("dirtyFilesBtn");
@@ -479,7 +482,7 @@
           <span>
             ${openBM > 0 ? `<span class="pill pill-danger">${openBM} blocker/major</span>` : ""}
             ${it.rounds && it.rounds.rework > 0 ? `<span class="pill pill-warn">R${it.rounds.rework}</span>` : ""}
-            ${!it.can_mutate && it.bucket !== "done" ? `<span class="pill" title="位于分支 ${esc(it.source)}">跨分支</span>` : ""}
+            ${it.worktree_behind ? `<span class="pill pill-danger" title="当前工作树 status.md 落后于分支 ${esc(it.source)}">工作树滞后</span>` : (!it.can_mutate && it.bucket !== "done" ? `<span class="pill" title="位于分支 ${esc(it.source)}">跨分支</span>` : "")}
           </span>
           <span title="Token ${fmtTokens(it.budget && it.budget.tokens_used)} / ${fmtTokens(it.budget && it.budget.tokens_limit)}">
             ${pct}%<span class="mini-bar"><span class="${tokCls}" style="width:${pct}%"></span></span>

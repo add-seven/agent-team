@@ -89,7 +89,7 @@ python3 .agent-team/kit/scripts/agentteam.py <命令> ...
 2. 将候选交给受控合并入口，请人批准合并。项目使用远端且已授权时，CTO 推送分支并创建 PR，推送前设置 `AGENT_TEAM_ROLE=cto`。
 3. M/L 级：派 DevOps 写 `release.md`；若当前级别在 `team.toml [gates]` 中启用了 `prod`（默认 L 级），过 prod 闸门（platform）
 4. 关闭前：`agentteam ledger <ID> --write`，补写复盘；把新 ADR、新坑、角色经验提升到 `docs/memory/`，并审核本工作项产生的角色技能草案（`docs/memory/skills/<role>/*.md`，经人确认后激活并登记到 `team.toml [role_skills]`，详见 `workflows/memory.md`）
-5. `agentteam transition <ID> closed ...`，`agentteam board --write`
+5. `agentteam transition <ID> closed ...`，`agentteam board --write`；若项目采用独立状态分支（`team.toml [state].mode = "branch"`），直接执行 `agentteam state push` 同步 `agent-team/state`，无需再为结项创建二次业务分支或二次 PR
 
 ## 8. 会话收尾（每次都做）
 

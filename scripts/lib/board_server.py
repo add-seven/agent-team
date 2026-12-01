@@ -89,6 +89,11 @@ def write_static_html(ctx: AppContext, dest_path: Path) -> Path:
 
 
 def _check_worktree_mutable(ctx: AppContext, work_id: str) -> tuple[bool, int, dict[str, Any]]:
+    if ctx.state_mode == "branch":
+        it = ctx.state_store.find_item(work_id)
+        if it is None:
+            return False, 404, {"ok": False, "error": f"状态分支 '{ctx.state_branch}' 中未找到工作项 {work_id}"}
+        return True, 200, {}
     recs = _collect_latest_sources(ctx)
     target = next((r for r in recs if r["id"] == work_id), None)
     if target is None:

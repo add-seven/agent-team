@@ -206,6 +206,19 @@ def cmd_init(ctx: AppContext, args: Any) -> int:
         work_gk.write_text("", encoding="utf-8")
         created.append("docs/work/.gitkeep")
 
+    # 8. 若 team.toml 启用独立状态分支，自动初始化状态分支
+    try:
+        t_cfg = load_toml_file(at_dir / "team.toml") if (at_dir / "team.toml").is_file() else {}
+        st_cfg = t_cfg.get("state", {})
+        if isinstance(st_cfg, dict) and st_cfg.get("mode") == "branch":
+            from .state_store import BranchStateStore
+            st_branch = str(st_cfg.get("branch", "agent-team/state") or "agent-team/state")
+            st_remote = str(st_cfg.get("remote", "origin") or "origin")
+            BranchStateStore(repo, branch=st_branch, remote=st_remote).ensure_initialized()
+            created.append(f"git-branch:{st_branch}")
+    except Exception:
+        pass
+
     next_step = (
         "下一步（新项目启动）：创建 bootstrap 工作项，由 DevOps 搭建 CI 与一键本地环境并通过人工确认。"
         if kind == "greenfield"
@@ -332,6 +345,16 @@ def cmd_doctor(ctx: AppContext, args: Any) -> int:
                 execution_gate_config(team_data)
             except UsageError as exc:
                 t_errs.append(str(exc))
+            st_cfg = team_data.get("state")
+            if st_cfg is not None:
+                if not isinstance(st_cfg, dict):
+                    t_errs.append("state 必须是 TOML 表")
+                else:
+                    smode = st_cfg.get("mode", "worktree")
+                    if smode not in ("branch", "worktree"):
+                        t_errs.append(f"state.mode 非法: {smode!r}（仅支持 branch 或 worktree）")
+                    if smode == "branch" and not str(st_cfg.get("branch", "agent-team/state")).strip():
+                        t_errs.append("state.branch 不能为空")
             if t_errs:
                 results.append(CheckResult("fail", "team.toml 字段", "; ".join(t_errs)))
             else:
@@ -440,6 +463,32 @@ def cmd_doctor(ctx: AppContext, args: Any) -> int:
                 )
             else:
                 results.append(CheckResult("pass", "ADR 索引同步", f"已收录 {len(adr_files)} 条"))
+
+    # 8. 独立状态分支检查
+    if ctx.state_mode == "branch":
+        if ctx.state_store.is_initialized():
+            results.append(CheckResult("pass", "独立状态分支", f"{ctx.state_branch}"))
+        else:
+            results.append(
+                CheckResult(
+                    "warn",
+                    "独立状态分支",
+                    f"状态分支 '{ctx.state_branch}' 尚未初始化（请运行 agentteam state init 或 agentteam state migrate）",
+                )
+            )
+        # 检查工作树是否残留旧 status.md
+        stale_status_files = [
+            p.relative_to(ctx.repo_root).as_posix()
+            for p in sorted(ctx.work_root().glob("*/status.md"))
+        ] if ctx.work_root().is_dir() else []
+        if stale_status_files:
+            results.append(
+                CheckResult(
+                    "warn",
+                    "工作树冗余状态文件",
+                    f"当前为 branch 状态模式，但工作树残留旧 status.md（建议执行 agentteam state migrate --delete-worktree-copies）: {', '.join(stale_status_files[:5])}",
+                )
+            )
 
     ok = all(r.status != "fail" for r in results)
     lines = [f"agentteam doctor: {'通过' if ok else '存在错误'}"] + [r.format_line() for r in results]
@@ -555,8 +604,7 @@ def _parse_history_rows(body: str) -> list[tuple[datetime | None, str, str, str,
 
 
 def cmd_ledger(ctx: AppContext, args: Any) -> int:
-    work_dir = ctx.find_work_dir(args.id)
-    status_data, status_body = ctx.load_status(work_dir)
+    status_data, status_body, dir_name, work_dir = ctx.load_work_item_status(args.id)
     history = _parse_history_rows(status_body)
 
     # 计算各状态停留时长（分钟）
@@ -575,35 +623,30 @@ def cmd_ledger(ctx: AppContext, args: Any) -> int:
 
     # 统计发现项
     findings_stats: dict[str, dict[str, int]] = {}
-    for _aid, path in collect_work_item_artifacts(work_dir, ctx.contracts):
-        try:
-            h, _ = parse_front_matter(path.read_text(encoding="utf-8"))
-        except FrontMatterError:
-            continue
-        flist = h.get("findings")
-        if isinstance(flist, list) and flist:
-            rel = path.relative_to(work_dir).as_posix()
-            bucket = findings_stats.setdefault(rel, {})
-            for f in flist:
-                if isinstance(f, dict):
-                    sev = str(f.get("severity", "unknown"))
-                    bucket[sev] = bucket.get(sev, 0) + 1
-
-    # 统计闸门审批记录
-    gates_records: list[dict[str, str]] = []
-    gdir = work_dir / "gates"
-    if gdir.is_dir():
-        for gp in sorted(gdir.glob("*.md")):
+    if work_dir is not None and work_dir.is_dir():
+        for _aid, path in collect_work_item_artifacts(work_dir, ctx.contracts):
             try:
-                gh, _ = parse_front_matter(gp.read_text(encoding="utf-8"))
-                gates_records.append({
-                    "gate": str(gh.get("gate", gp.stem)),
-                    "decision": str(gh.get("decision", "")),
-                    "approver": str(gh.get("approver", "")),
-                    "decided_at": str(gh.get("decided_at", "")),
-                })
+                h, _ = parse_front_matter(path.read_text(encoding="utf-8"))
             except FrontMatterError:
-                pass
+                continue
+            flist = h.get("findings")
+            if isinstance(flist, list) and flist:
+                rel = path.relative_to(work_dir).as_posix()
+                bucket = findings_stats.setdefault(rel, {})
+                for f in flist:
+                    if isinstance(f, dict):
+                        sev = str(f.get("severity", "unknown"))
+                        bucket[sev] = bucket.get(sev, 0) + 1
+
+    # 统计闸门审批记录（从 state_store 读取）
+    gates_records: list[dict[str, str]] = []
+    for gid, gh, _gb in ctx.state_store.list_gates(str(status_data.get("id", args.id)), dir_name):
+        gates_records.append({
+            "gate": str(gh.get("gate", gid)),
+            "decision": str(gh.get("decision", "")),
+            "approver": str(gh.get("approver", "")),
+            "decided_at": str(gh.get("decided_at", "")),
+        })
 
     rounds = status_data.get("rounds", {})
     budget = status_data.get("budget", {})
@@ -645,17 +688,22 @@ def cmd_ledger(ctx: AppContext, args: Any) -> int:
     block_text = "\n".join(block_lines)
 
     if args.write:
-        ledger_path = work_dir / "ledger.md"
-        if not ledger_path.is_file():
-            raise UsageError(f"未找到台账文件: {ledger_path}")
-        raw = ledger_path.read_text(encoding="utf-8")
+        wid = str(status_data.get("id", args.id))
+        raw = ctx.state_store.load_ledger(wid, dir_name)
+        if raw is None:
+            raise UsageError(f"未找到台账文件: ledger.md (工作项 {wid})")
         wrapped = f"{_LEDGER_START}\n{block_text}\n{_LEDGER_END}"
         if _LEDGER_START in raw and _LEDGER_END in raw:
             pat = re.compile(re.escape(_LEDGER_START) + r".*?" + re.escape(_LEDGER_END), re.DOTALL)
             new_raw = pat.sub(wrapped, raw, count=1)
         else:
             new_raw = raw.rstrip("\n") + "\n\n" + wrapped + "\n"
-        ledger_path.write_text(new_raw, encoding="utf-8")
+        ctx.state_store.save_ledger(
+            wid,
+            dir_name,
+            new_raw,
+            f"state({wid}): update ledger\n\nWork-Item: {wid}\nRole: cto",
+        )
 
     payload = {
         "work_item": status_data.get("id", args.id),

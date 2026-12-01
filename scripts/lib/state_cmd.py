@@ -19,9 +19,9 @@ from .context import (
     resolve_input_ref,
     set_nested,
 )
-from .git_utils import file_short_hash
+from .git_utils import file_short_hash, file_short_hash_at_rev
 from .toml_io import FrontMatterError, format_front_matter, parse_front_matter
-from .validate_cmd import collect_work_item_artifacts, validate_artifact_file
+from .validate_cmd import collect_work_item_artifacts, validate_artifact_file, validate_artifact_text
 
 
 def _get_machine_for_type(states_cfg: dict[str, Any], wi_type: str) -> dict[str, Any]:
@@ -31,7 +31,9 @@ def _get_machine_for_type(states_cfg: dict[str, Any], wi_type: str) -> dict[str,
     raise UsageError(f"状态机中未找到适用于类型 '{wi_type}' 的定义")
 
 
-def _artifact_path(ctx: AppContext, work_dir: Path, artifact_id: str) -> Path | None:
+def _artifact_path(ctx: AppContext, work_dir: Path | None, artifact_id: str) -> Path | None:
+    if work_dir is None:
+        return None
     cfg = ctx.contracts.get("artifacts", {}).get(artifact_id, {})
     fname = cfg.get("file")
     if fname:
@@ -39,8 +41,10 @@ def _artifact_path(ctx: AppContext, work_dir: Path, artifact_id: str) -> Path | 
     return None
 
 
-def _all_findings_in_work_item(work_dir: Path, contracts: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+def _all_findings_in_work_item(work_dir: Path | None, contracts: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
     """收集工作项中所有制品的 [[findings]]。"""
+    if work_dir is None or not work_dir.is_dir():
+        return []
     found: list[tuple[str, dict[str, Any]]] = []
     for _art_id, path in collect_work_item_artifacts(work_dir, contracts):
         try:
@@ -58,20 +62,27 @@ def _all_findings_in_work_item(work_dir: Path, contracts: dict[str, Any]) -> lis
 
 def evaluate_requirement(
     ctx: AppContext,
-    work_dir: Path,
+    work_dir: Path | None,
     status_data: dict[str, Any],
     req: str,
+    dir_name: str = "",
 ) -> CheckResult:
     """按 states.toml DSL 评估单条检查项。"""
     contracts = ctx.contracts
     team = ctx.team
     common = contracts.get("common", {})
     closed_set = set(common.get("finding_closed", ["verified", "deferred", "rejected"]))
+    work_id = str(status_data.get("id", ""))
+    eff_dir_name = dir_name or (work_dir.name if work_dir is not None else "")
 
     if req.startswith("exists:"):
         art_id = req.split(":", 1)[1]
         if not is_artifact_applicable(art_id, status_data, contracts):
             return CheckResult("skip", req, "不适用")
+        if art_id == "ledger" and ctx.state_mode == "branch":
+            if ctx.state_store.load_ledger(work_id, eff_dir_name) is not None:
+                return CheckResult("pass", req)
+            return CheckResult("fail", req, "状态分支中缺少 ledger.md")
         p = _artifact_path(ctx, work_dir, art_id)
         if p and p.is_file():
             return CheckResult("pass", req)
@@ -81,6 +92,15 @@ def evaluate_requirement(
         art_id = req.split(":", 1)[1]
         if not is_artifact_applicable(art_id, status_data, contracts):
             return CheckResult("skip", req, "不适用")
+        if art_id == "ledger" and ctx.state_mode == "branch":
+            raw_lg = ctx.state_store.load_ledger(work_id, eff_dir_name)
+            if raw_lg is None:
+                return CheckResult("fail", req, "状态分支中缺少 ledger.md")
+            res, ok = validate_artifact_text(ctx, work_dir, "ledger", "ledger.md", raw_lg)
+            if ok:
+                return CheckResult("pass", req)
+            fails = [f"{r.label}({r.detail})" for r in res if r.status == "fail"]
+            return CheckResult("fail", req, "; ".join(fails))
         p = _artifact_path(ctx, work_dir, art_id)
         if not p or not p.is_file():
             return CheckResult("fail", req, f"制品文件不存在: {art_id}")
@@ -176,13 +196,13 @@ def evaluate_requirement(
         gate_id = req.split(":", 1)[1]
         if not is_gate_applicable(gate_id, status_data, contracts, team):
             return CheckResult("skip", req, "不适用")
-        gp = work_dir / "gates" / f"{gate_id}.md"
-        if not gp.is_file():
-            return CheckResult("fail", req, f"缺少闸门记录 gates/{gate_id}.md")
         try:
-            gh, _ = parse_front_matter(gp.read_text(encoding="utf-8"))
+            loaded_gate = ctx.state_store.load_gate(work_id, eff_dir_name, gate_id)
         except FrontMatterError as exc:
             return CheckResult("fail", req, str(exc))
+        if loaded_gate is None:
+            return CheckResult("fail", req, f"缺少闸门记录 gates/{gate_id}.md")
+        gh, _ = loaded_gate
         if gh.get("decision") != "approved":
             return CheckResult("fail", req, f"闸门决定为 '{gh.get('decision')}'，要求 approved")
         approver = str(gh.get("approver", "")).strip()
@@ -196,16 +216,39 @@ def evaluate_requirement(
         if not isinstance(recorded_arts, list):
             return CheckResult("fail", req, "gates 文件 artifacts 字段格式错误")
         for ref_str in recorded_arts:
-            try:
-                ref_name, rec_hash, abs_path = resolve_input_ref(ctx.repo_root, work_dir, ref_str)
-            except ValueError as exc:
-                return CheckResult("fail", req, str(exc))
-            if not abs_path.exists():
+            if "@" not in str(ref_str):
+                return CheckResult("fail", req, f"artifacts 条目格式错误: {ref_str}")
+            ref_name, rec_hash = str(ref_str).rsplit("@", 1)
+            checked_ok = False
+            if work_dir is not None:
+                try:
+                    _, _, abs_path = resolve_input_ref(ctx.repo_root, work_dir, ref_str)
+                except ValueError as exc:
+                    return CheckResult("fail", req, str(exc))
+                if abs_path.exists():
+                    rel_repo = abs_path.resolve().relative_to(ctx.repo_root.resolve()).as_posix()
+                    cur_hash = file_short_hash(ctx.repo_root, rel_repo)
+                    if cur_hash != rec_hash:
+                        return CheckResult("fail", req, f"被审批制品 {ref_name} 版本已变（审批 {rec_hash}，当前 {cur_hash}）")
+                    checked_ok = True
+            if not checked_ok and ctx.state_mode == "branch":
+                rel_repo = ref_name if "/" in ref_name else f"docs/work/{eff_dir_name}/{ref_name}"
+                revs: list[str] = []
+                wb = str(status_data.get("branch", "")).strip()
+                bb = str(team.get("git", {}).get("base_branch", "main")).strip()
+                if wb:
+                    revs.append(wb)
+                if bb and bb not in revs:
+                    revs.append(bb)
+                for rev in revs:
+                    cur_hash = file_short_hash_at_rev(ctx.repo_root, rev, rel_repo)
+                    if cur_hash:
+                        if cur_hash != rec_hash:
+                            return CheckResult("fail", req, f"被审批制品 {ref_name} 版本已变（审批 {rec_hash}，当前 {cur_hash}）")
+                        checked_ok = True
+                        break
+            if not checked_ok:
                 return CheckResult("fail", req, f"被审批制品不存在: {ref_name}")
-            rel_repo = abs_path.resolve().relative_to(ctx.repo_root.resolve()).as_posix()
-            cur_hash = file_short_hash(ctx.repo_root, rel_repo)
-            if cur_hash != rec_hash:
-                return CheckResult("fail", req, f"被审批制品 {ref_name} 版本已变（审批 {rec_hash}，当前 {cur_hash}）")
         return CheckResult("pass", req)
 
     if req.startswith("not_stale:"):
@@ -329,6 +372,8 @@ def evaluate_requirement(
         return CheckResult("pass", req)
 
     if req == "bug_regression":
+        if work_dir is None:
+            return CheckResult("fail", req, "当前工作树缺少 bug.md")
         p = work_dir / "bug.md"
         if not p.is_file():
             return CheckResult("fail", req, "bug.md 不存在")
@@ -456,8 +501,7 @@ def append_history_row(body: str, now: str, from_state: str, to_state: str, by: 
 
 
 def cmd_check(ctx: AppContext, args: Any) -> int:
-    work_dir = ctx.find_work_dir(args.id)
-    status_data, _ = ctx.load_status(work_dir)
+    status_data, _, dir_name, work_dir = ctx.load_work_item_status(args.id)
     wi_type = status_data.get("type", "req")
     wi_tier = status_data.get("tier", "M")
     cur_state = status_data.get("state", "")
@@ -478,7 +522,7 @@ def cmd_check(ctx: AppContext, args: Any) -> int:
         if to_disp == "@resume":
             resume_to = get_nested(status_data, "blocked.resume_to", "")
             to_disp = f"resume -> {resume_to or '(未设置)'}"
-        checks = [evaluate_requirement(ctx, work_dir, status_data, r) for r in tr.get("requires", [])]
+        checks = [evaluate_requirement(ctx, work_dir, status_data, r, dir_name=dir_name) for r in tr.get("requires", [])]
         ok = all(c.status != "fail" for c in checks)
         if args.to and not ok:
             any_target_failed = True
@@ -502,8 +546,7 @@ def cmd_transition(ctx: AppContext, args: Any) -> int:
     if args.by not in ("cto", "human"):
         raise UsageError(f"只允许 cto 或 human 执行状态迁移，当前 --by={args.by}")
 
-    work_dir = ctx.find_work_dir(args.id)
-    status_data, body = ctx.load_status(work_dir)
+    status_data, body, dir_name, work_dir = ctx.load_work_item_status(args.id)
     wi_type = status_data.get("type", "req")
     wi_tier = status_data.get("tier", "M")
     cur_state = status_data.get("state", "")
@@ -534,7 +577,7 @@ def cmd_transition(ctx: AppContext, args: Any) -> int:
             return 1
         actual_to = resume_to
 
-    checks = [evaluate_requirement(ctx, work_dir, next_status, r) for r in tr.get("requires", [])]
+    checks = [evaluate_requirement(ctx, work_dir, next_status, r, dir_name=dir_name) for r in tr.get("requires", [])]
     ok = all(c.status != "fail" for c in checks)
 
     lines: list[str] = [f"{next_status.get('id', args.id)}: {cur_state} -> {actual_to}"]
@@ -568,8 +611,13 @@ def cmd_transition(ctx: AppContext, args: Any) -> int:
 
     if not args.dry_run:
         new_body = append_history_row(body, now, cur_state, actual_to, args.by, args.reason)
-        (work_dir / "status.md").write_text(format_front_matter(next_status, new_body), encoding="utf-8")
-        lines.append(f"✓ 状态已更新为 {actual_to}")
+        wid = str(next_status.get("id", args.id))
+        commit_msg = (
+            f"state({wid}): transition {cur_state} -> {actual_to}\n\n"
+            f"{args.reason}\n\nWork-Item: {wid}\nRole: {args.by}"
+        )
+        saved_loc = ctx.state_store.save_status(wid, dir_name, next_status, new_body, commit_msg)
+        lines.append(f"✓ 状态已更新为 {actual_to} ({saved_loc})")
     else:
         lines.append(f"✓ [dry-run] 检查通过，可迁移至 {actual_to}")
 

@@ -22,10 +22,12 @@ from .context import (
 from .git_utils import (
     file_is_dirty,
     file_short_hash,
+    file_short_hash_at_rev,
     list_local_branches,
     list_tree_dirs,
     run_git,
 )
+from .state_branch_cmd import write_meta_toml
 from .state_cmd import _get_machine_for_type, append_history_row
 from .toml_io import FrontMatterError, format_front_matter, parse_front_matter
 from .validate_cmd import collect_work_item_artifacts
@@ -35,12 +37,17 @@ _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
 
 def allocate_next_id(ctx: AppContext, wi_type: str) -> str:
-    """扫描工作区与所有本地分支 docs/work/，返回同类型下一个四位 ID。"""
+    """扫描状态分支、工作区与所有本地分支 docs/work/，返回同类型下一个四位 ID。"""
     if wi_type not in _TYPE_PREFIX:
         raise UsageError(f"非法工作项类型 '{wi_type}'，可选: {', '.join(VALID_TYPES)}")
     prefix = _TYPE_PREFIX[wi_type]
     pat = re.compile(rf"^{prefix}-(\d{{4}})(?:-|$)")
     max_num = 0
+
+    for item in ctx.state_store.list_items():
+        m = pat.match(str(item.get("id", "")))
+        if m:
+            max_num = max(max_num, int(m.group(1)))
 
     work_root = ctx.work_root()
     if work_root.is_dir():
@@ -51,6 +58,8 @@ def allocate_next_id(ctx: AppContext, wi_type: str) -> str:
                     max_num = max(max_num, int(m.group(1)))
 
     for branch in list_local_branches(ctx.repo_root):
+        if branch == ctx.state_branch:
+            continue
         for dirname in list_tree_dirs(ctx.repo_root, branch, "docs/work"):
             m = pat.match(dirname)
             if m:
@@ -233,14 +242,30 @@ def cmd_new(ctx: AppContext, args: Any) -> int:
 
     status_body = "\n## 状态历史\n\n| 时间 | 从 | 到 | 操作者 | 依据 |\n|---|---|---|---|---|\n"
     status_body = append_history_row(status_body, now, "—", initial_state, "cto", "创建工作项")
-    (work_dir / "status.md").write_text(format_front_matter(status_data, status_body), encoding="utf-8")
+    status_text = format_front_matter(status_data, status_body)
 
-    # 创建 ledger.md
-    _create_work_item_artifact(ctx, work_dir, work_id, "ledger", status_data, work_dir / "ledger.md")
+    _, ledger_body = _load_template_body(ctx, "ledger")
+    ledger_header = {"work_item": work_id, "artifact": "ledger", "author_role": "cto"}
+    ledger_text = format_front_matter(ledger_header, ledger_body)
+
+    dir_name = work_dir.name
+    if ctx.state_mode == "branch":
+        ctx.state_store.create_work_item_state(
+            work_id,
+            dir_name,
+            status_text,
+            ledger_text,
+            f"state({work_id}): create work item\n\nWork-Item: {work_id}\nRole: cto",
+        )
+        write_meta_toml(work_dir, status_data)
+        created_files = ["meta.toml", f"{ctx.state_branch}:work/{dir_name}/status.md", f"{ctx.state_branch}:work/{dir_name}/ledger.md"]
+    else:
+        (work_dir / "status.md").write_text(status_text, encoding="utf-8")
+        (work_dir / "ledger.md").write_text(ledger_text, encoding="utf-8")
+        created_files = ["status.md", "ledger.md"]
 
     # 按类型额外创建主制品
     extra_map = {"bug": "bug", "debt": "debt", "inc": "incident"}
-    created_files = ["status.md", "ledger.md"]
     if wi_type in extra_map:
         art_id = extra_map[wi_type]
         fname = ctx.contracts["artifacts"][art_id]["file"]
@@ -262,8 +287,9 @@ def cmd_new(ctx: AppContext, args: Any) -> int:
 
 
 def cmd_scaffold(ctx: AppContext, args: Any) -> int:
-    work_dir = ctx.find_work_dir(args.id)
-    status_data, _ = ctx.load_status(work_dir)
+    status_data, _, dir_name, wdir = ctx.load_work_item_status(args.id)
+    work_dir = wdir if wdir is not None else (ctx.work_root() / dir_name)
+    work_dir.mkdir(parents=True, exist_ok=True)
     work_id = status_data.get("id", args.id)
     artifact_id = args.artifact
 
@@ -435,16 +461,59 @@ def cmd_findings(ctx: AppContext, args: Any) -> int:
     return 0
 
 
+def _resolve_artifact_hash_for_gate(
+    ctx: AppContext,
+    work_dir: Path | None,
+    dir_name: str,
+    status_data: dict[str, Any],
+    ref_str: str,
+) -> tuple[bool, str]:
+    """核对闸门记录的制品版本是否未发生变化；branch 模式下工作树缺少目录时回退到工作分支或 base_branch 校验。"""
+    if "@" not in ref_str:
+        return False, f"inputs 条目格式错误（缺少 @hash）: {ref_str}"
+    ref_name, rec_hash = ref_str.rsplit("@", 1)
+
+    if work_dir is not None:
+        try:
+            _, _, abs_path = resolve_input_ref(ctx.repo_root, work_dir, ref_str)
+        except ValueError as exc:
+            return False, str(exc)
+        if abs_path.exists():
+            rel_repo = abs_path.resolve().relative_to(ctx.repo_root.resolve()).as_posix()
+            if file_is_dirty(ctx.repo_root, rel_repo):
+                return False, f"被审制品 {ref_name} 有未提交改动，请提交后重新运行 gate request"
+            cur_hash = file_short_hash(ctx.repo_root, rel_repo)
+            if cur_hash != rec_hash:
+                return False, f"被审制品 {ref_name} 版本已变化（request 时 {rec_hash}，当前 {cur_hash}），拒绝记录，请重新运行 gate request"
+            return True, ""
+
+    if ctx.state_mode == "branch":
+        rel_repo = ref_name if "/" in ref_name else f"docs/work/{dir_name}/{ref_name}"
+        candidate_revs: list[str] = []
+        wi_branch = str(status_data.get("branch", "")).strip()
+        base_branch = str(ctx.team.get("git", {}).get("base_branch", "main")).strip()
+        if wi_branch:
+            candidate_revs.append(wi_branch)
+        if base_branch and base_branch not in candidate_revs:
+            candidate_revs.append(base_branch)
+        for rev in candidate_revs:
+            cur_hash = file_short_hash_at_rev(ctx.repo_root, rev, rel_repo)
+            if cur_hash:
+                if cur_hash != rec_hash:
+                    return False, f"被审制品 {ref_name} 在分支 {rev} 版本已变化（request 时 {rec_hash}，当前 {cur_hash}），拒绝记录，请重新运行 gate request"
+                return True, ""
+
+    return False, f"被审制品不存在: {ref_name}"
+
+
 def cmd_gate(ctx: AppContext, args: Any) -> int:
-    work_dir = ctx.find_work_dir(args.id)
-    status_data, _ = ctx.load_status(work_dir)
+    status_data, _, dir_name, wdir = ctx.load_work_item_status(args.id)
+    work_dir = wdir
     work_id = status_data.get("id", args.id)
     gate_id = args.gate
     gate_cfg = ctx.contracts.get("gates", {}).get(gate_id)
     if not gate_cfg:
         raise UsageError(f"未知闸门: '{gate_id}'")
-
-    gate_path = work_dir / "gates" / f"{gate_id}.md"
 
     if args.gate_action == "request":
         # 收集被审批制品的当前版本
@@ -459,12 +528,15 @@ def cmd_gate(ctx: AppContext, args: Any) -> int:
                     if not adr_p.is_file():
                         ctx.emit(f"✗ ADR 文件不存在: {adr_rel}", {"ok": False})
                         return 1
-                    ref = artifact_version_ref(ctx.repo_root, work_dir, adr_p)
+                    ref = artifact_version_ref(ctx.repo_root, work_dir or (ctx.work_root() / dir_name), adr_p)
                     if not ref:
                         ctx.emit(f"✗ ADR 尚未提交到 git: {adr_rel}", {"ok": False})
                         return 1
                     art_refs.append(ref)
             elif art_cfg.get("file"):
+                if work_dir is None:
+                    ctx.emit(f"✗ 当前工作树缺少工作项目录 docs/work/{dir_name}/，无法校验被审制品 {art_cfg['file']}", {"ok": False})
+                    return 1
                 p = work_dir / art_cfg["file"]
                 if not p.is_file():
                     ctx.emit(f"✗ 被审制品不存在: {art_cfg['file']}", {"ok": False})
@@ -479,12 +551,14 @@ def cmd_gate(ctx: AppContext, args: Any) -> int:
                 art_refs.append(ref)
 
         rnd = 1
-        if gate_path.is_file():
-            try:
-                old_h, body = parse_front_matter(gate_path.read_text(encoding="utf-8"))
-                rnd = int(old_h.get("round", 0)) + 1
-            except FrontMatterError:
-                _, body = _load_template_body(ctx, "gate")
+        existing_gate = None
+        try:
+            existing_gate = ctx.state_store.load_gate(work_id, dir_name, gate_id)
+        except FrontMatterError:
+            existing_gate = None
+        if existing_gate is not None:
+            old_h, body = existing_gate
+            rnd = int(old_h.get("round", 0)) + 1
         else:
             _, body = _load_template_body(ctx, "gate")
 
@@ -502,35 +576,42 @@ def cmd_gate(ctx: AppContext, args: Any) -> int:
             "round": rnd,
             "inputs": list(art_refs),
         }
-        gate_path.parent.mkdir(parents=True, exist_ok=True)
-        gate_path.write_text(format_front_matter(header, body), encoding="utf-8")
+        saved_loc = ctx.state_store.save_gate(
+            work_id,
+            dir_name,
+            gate_id,
+            header,
+            body,
+            f"state({work_id}): request gate {gate_id} (round {rnd})\n\nWork-Item: {work_id}\nRole: cto",
+        )
 
         # 汇总接手结论与未关闭发现项数
         handoff_summary: list[str] = []
-        for art_id in gate_cfg.get("artifacts", []):
-            if not is_artifact_applicable(art_id, status_data, ctx.contracts):
-                continue
-            for c in get_applicable_consumers(art_id, status_data, ctx.contracts, ctx.team):
-                hp = work_dir / "handoff" / f"{art_id}--{c['role']}.md"
-                if hp.is_file():
-                    try:
-                        hh, _ = parse_front_matter(hp.read_text(encoding="utf-8"))
-                        handoff_summary.append(f"{art_id}->{c['role']}: {hh.get('verdict', '?')}")
-                    except FrontMatterError:
-                        handoff_summary.append(f"{art_id}->{c['role']}: 解析失败")
-                else:
-                    handoff_summary.append(f"{art_id}->{c['role']}: 缺失")
-
-        closed_set = set(ctx.contracts.get("common", {}).get("finding_closed", ["verified", "deferred", "rejected"]))
         open_findings = 0
-        for _aid, p in collect_work_item_artifacts(work_dir, ctx.contracts):
-            try:
-                h, _ = parse_front_matter(p.read_text(encoding="utf-8"))
-            except FrontMatterError:
-                continue
-            for f in h.get("findings", []) if isinstance(h.get("findings"), list) else []:
-                if isinstance(f, dict) and f.get("status") not in closed_set:
-                    open_findings += 1
+        if work_dir is not None and work_dir.is_dir():
+            for art_id in gate_cfg.get("artifacts", []):
+                if not is_artifact_applicable(art_id, status_data, ctx.contracts):
+                    continue
+                for c in get_applicable_consumers(art_id, status_data, ctx.contracts, ctx.team):
+                    hp = work_dir / "handoff" / f"{art_id}--{c['role']}.md"
+                    if hp.is_file():
+                        try:
+                            hh, _ = parse_front_matter(hp.read_text(encoding="utf-8"))
+                            handoff_summary.append(f"{art_id}->{c['role']}: {hh.get('verdict', '?')}")
+                        except FrontMatterError:
+                            handoff_summary.append(f"{art_id}->{c['role']}: 解析失败")
+                    else:
+                        handoff_summary.append(f"{art_id}->{c['role']}: 缺失")
+
+            closed_set = set(ctx.contracts.get("common", {}).get("finding_closed", ["verified", "deferred", "rejected"]))
+            for _aid, p in collect_work_item_artifacts(work_dir, ctx.contracts):
+                try:
+                    h, _ = parse_front_matter(p.read_text(encoding="utf-8"))
+                except FrontMatterError:
+                    continue
+                for f in h.get("findings", []) if isinstance(h.get("findings"), list) else []:
+                    if isinstance(f, dict) and f.get("status") not in closed_set:
+                        open_findings += 1
 
         channel = gate_cfg.get("human_channel", "chat")
         action_hint = (
@@ -547,7 +628,7 @@ def cmd_gate(ctx: AppContext, args: Any) -> int:
             f"接手验收: {', '.join(handoff_summary) if handoff_summary else '无'}",
             f"未关闭发现项: {open_findings}",
             f"通道: {channel} — {action_hint}",
-            f"记录文件: {gate_path.relative_to(ctx.repo_root).as_posix()}",
+            f"记录文件: {saved_loc}",
         ]
         ctx.emit(
             "\n".join(lines),
@@ -559,14 +640,15 @@ def cmd_gate(ctx: AppContext, args: Any) -> int:
                 "handoffs": handoff_summary,
                 "open_findings": open_findings,
                 "human_channel": channel,
-                "path": gate_path.relative_to(ctx.repo_root).as_posix(),
+                "path": saved_loc,
             },
         )
         return 0
 
     if args.gate_action == "record":
-        if not gate_path.is_file():
-            ctx.emit(f"✗ 闸门请求文件不存在: {gate_path.relative_to(ctx.repo_root).as_posix()}，请先运行 gate request", {"ok": False})
+        loaded_gate = ctx.state_store.load_gate(work_id, dir_name, gate_id)
+        if loaded_gate is None:
+            ctx.emit(f"✗ 闸门请求记录不存在: gates/{gate_id}.md，请先运行 gate request", {"ok": False})
             return 1
         if args.decision not in ("approved", "rejected"):
             raise UsageError("decision 必须为 approved 或 rejected")
@@ -576,27 +658,12 @@ def cmd_gate(ctx: AppContext, args: Any) -> int:
             ctx.emit(f"✗ {msg}", {"ok": False, "error": msg})
             return 1
 
-        header, body = parse_front_matter(gate_path.read_text(encoding="utf-8"))
+        header, body = loaded_gate
         recorded_arts = header.get("artifacts", [])
         for ref_str in recorded_arts:
-            try:
-                ref_name, rec_hash, abs_path = resolve_input_ref(ctx.repo_root, work_dir, ref_str)
-            except ValueError as exc:
-                ctx.emit(f"✗ {exc}", {"ok": False, "error": str(exc)})
-                return 1
-            if not abs_path.exists():
-                msg = f"被审制品不存在: {ref_name}"
-                ctx.emit(f"✗ {msg}", {"ok": False, "error": msg})
-                return 1
-            rel_repo = abs_path.resolve().relative_to(ctx.repo_root.resolve()).as_posix()
-            if file_is_dirty(ctx.repo_root, rel_repo):
-                msg = f"被审制品 {ref_name} 有未提交改动，请提交后重新运行 gate request"
-                ctx.emit(f"✗ {msg}", {"ok": False, "error": msg})
-                return 1
-            cur_hash = file_short_hash(ctx.repo_root, rel_repo)
-            if cur_hash != rec_hash:
-                msg = f"被审制品 {ref_name} 版本已变化（request 时 {rec_hash}，当前 {cur_hash}），拒绝记录，请重新运行 gate request"
-                ctx.emit(f"✗ {msg}", {"ok": False, "error": msg})
+            ok_h, err_h = _resolve_artifact_hash_for_gate(ctx, work_dir, dir_name, status_data, ref_str)
+            if not ok_h:
+                ctx.emit(f"✗ {err_h}", {"ok": False, "error": err_h})
                 return 1
 
         now = now_iso()
@@ -612,10 +679,17 @@ def cmd_gate(ctx: AppContext, args: Any) -> int:
         else:
             body = body.rstrip() + "\n\n## 审批记录\n" + record_line.lstrip("\n")
 
-        gate_path.write_text(format_front_matter(header, body), encoding="utf-8")
+        saved_loc = ctx.state_store.save_gate(
+            work_id,
+            dir_name,
+            gate_id,
+            header,
+            body,
+            f"state({work_id}): record gate {gate_id}={args.decision}\n\nWork-Item: {work_id}\nRole: human",
+        )
         ctx.emit(
-            f"✓ 已记录闸门 {gate_id} 决定: {args.decision}（审批人: {args.approver}）",
-            {"ok": True, "gate": gate_id, "decision": args.decision, "approver": args.approver, "decided_at": now},
+            f"✓ 已记录闸门 {gate_id} 决定: {args.decision}（审批人: {args.approver}，位置: {saved_loc}）",
+            {"ok": True, "gate": gate_id, "decision": args.decision, "approver": args.approver, "decided_at": now, "path": saved_loc},
         )
         return 0
 

@@ -5,6 +5,17 @@
 - **MINOR**：向后兼容的新增能力（新角色、新工作流、新检查项、新 CLI 命令）。
 - **PATCH**：措辞优化、经验条目（`lessons.md`）、校准样例、bug 修复。
 
+## [0.4.0] - 2026-12-01
+
+### Added
+- **独立 Git 状态分支架构（`agent-team/state`）**：新增 `scripts/lib/state_store.py` 与 `scripts/lib/state_branch_cmd.py`，通过无工作树 Git plumbing（`hash-object` / `mktree` / `commit-tree` / `update-ref`）配合跨 worktree 文件锁读写孤立状态分支，将动态流程状态（`status.md`、`gates/*.md`、`ledger.md`）与业务代码分支彻底解耦；业务分支仅保留代码绑定制品与静态 `meta.toml`。
+- 新增 `agentteam state` 命令族：`init`、`show`、`set`（白名单字段更新，禁直接改 `state`）、`migrate`（扫描工作区与全部本地分支一键收敛迁移）、`pull`、`push`、`log`。
+- `team.toml` 新增 `[state]` 配置段（新项目默认 `mode = "branch"`；存量未配置项目自动兼容 `mode = "worktree"`），`agent-guard.yml` 模板自动拉取远端 `agent-team/state`，`verify-merge` 兼容 `meta.toml` 不可变范围绑定。
+- 进度看板 `--serve` 在 `branch` 模式下支持跨任意业务分支直接审批闸门、推进状态和结项，不再需要 `closeout` 二次业务分支。
+
+### Fixed
+- 修复传统 `worktree` 模式下 `agentteam board` 只扫描 `wi/*` 与 `hotfix/*` 分支导致漏掉 `develop`/`main`/`codex/*` 等分支最新状态的问题，并在工作树 `status.md` 落后于其他分支时在看板展示「工作树滞后」提醒。
+
 ## [0.3.0] - 2026-12-01
 
 ### Added

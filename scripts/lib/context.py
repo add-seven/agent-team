@@ -52,6 +52,45 @@ class AppContext:
     _states: dict[str, Any] | None = field(default=None, repr=False)
     _team: dict[str, Any] | None = field(default=None, repr=False)
     _role_scopes: dict[str, Any] | None = field(default=None, repr=False)
+    _state_store: Any = field(default=None, repr=False)
+
+    @property
+    def state_mode(self) -> str:
+        """返回状态存储模式：branch（独立状态分支）或 worktree（传统工作树）。未配置 [state] 时回退 worktree 保障旧项目兼容。"""
+        st_cfg = self.team.get("state")
+        if isinstance(st_cfg, dict) and st_cfg.get("mode"):
+            mode = str(st_cfg.get("mode", "worktree")).strip()
+            if mode in ("branch", "worktree"):
+                return mode
+        return "worktree"
+
+    @property
+    def state_branch(self) -> str:
+        st_cfg = self.team.get("state", {})
+        if isinstance(st_cfg, dict) and st_cfg.get("branch"):
+            return str(st_cfg["branch"]).strip()
+        return "agent-team/state"
+
+    @property
+    def state_remote(self) -> str:
+        st_cfg = self.team.get("state", {})
+        if isinstance(st_cfg, dict) and st_cfg.get("remote"):
+            return str(st_cfg["remote"]).strip()
+        return "origin"
+
+    @property
+    def state_store(self) -> Any:
+        if self._state_store is None:
+            from .state_store import BranchStateStore, WorktreeStateStore
+            if self.state_mode == "branch":
+                self._state_store = BranchStateStore(
+                    self.repo_root,
+                    branch=self.state_branch,
+                    remote=self.state_remote,
+                )
+            else:
+                self._state_store = WorktreeStateStore(self.repo_root)
+        return self._state_store
 
     @property
     def contracts(self) -> dict[str, Any]:
@@ -126,13 +165,29 @@ class AppContext:
             raise UsageError(f"找到多个匹配 {work_id} 的目录: {[m.name for m in matches]}")
         return matches[0]
 
+    def find_work_dir_optional(self, work_id: str) -> Path | None:
+        """按工作项 ID 查找工作树中的 docs/work/<ID>-<slug>/，不存在返回 None。"""
+        work_root = self.work_root()
+        if not work_root.is_dir():
+            return None
+        prefix = f"{work_id}-"
+        matches = sorted(
+            p for p in work_root.iterdir()
+            if p.is_dir() and (p.name == work_id or p.name.startswith(prefix))
+        )
+        if not matches:
+            return None
+        if len(matches) > 1:
+            raise UsageError(f"找到多个匹配 {work_id} 的目录: {[m.name for m in matches]}")
+        return matches[0]
+
     def list_work_dirs(self) -> list[Path]:
         work_root = self.work_root()
         if not work_root.is_dir():
             return []
         result: list[Path] = []
         for p in sorted(work_root.iterdir()):
-            if p.is_dir() and (p / "status.md").is_file():
+            if p.is_dir() and ((p / "status.md").is_file() or (p / "meta.toml").is_file()):
                 result.append(p)
         return result
 
@@ -141,6 +196,19 @@ class AppContext:
         if not status_path.is_file():
             raise UsageError(f"未找到状态文件: {status_path}")
         return parse_front_matter(status_path.read_text(encoding="utf-8"))
+
+    def load_work_item_status(self, work_id: str) -> tuple[dict[str, Any], str, str, Path | None]:
+        """统一读取工作项状态，返回 (status_data, status_body, dir_name, work_dir_or_None)。"""
+        if self.state_mode == "branch":
+            loaded = self.state_store.load_status(work_id)
+            if loaded is None:
+                raise UsageError(f"状态分支 '{self.state_branch}' 中未找到工作项 {work_id}")
+            sdata, sbody, dir_name = loaded
+            wdir = self.find_work_dir_optional(work_id)
+            return sdata, sbody, dir_name, wdir
+        wdir = self.find_work_dir(work_id)
+        sdata, sbody = self.load_status(wdir)
+        return sdata, sbody, wdir.name, wdir
 
     def emit(self, text: str, data: Any = None) -> None:
         if self.json_output:

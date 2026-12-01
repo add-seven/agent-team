@@ -80,6 +80,8 @@ agentteam gate request REQ-0001 prd                      # 发起闸门审批
 agentteam gate record REQ-0001 prd --decision approved --approver "名字" --quote "批准"
 agentteam findings REQ-0001 --open                       # 查看未关闭发现项
 agentteam ledger REQ-0001 --write                        # 生成台账数据
+agentteam state migrate --delete-worktree-copies         # 存量项目一键迁移到独立状态分支
+agentteam state push / pull                              # 同步独立状态分支 agent-team/state
 agentteam upgrade                                        # 从全局框架升级 kit
 ```
 

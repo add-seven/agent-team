@@ -79,28 +79,23 @@ def _check_placeholders(body: str, patterns: list[str]) -> list[str]:
     return hits
 
 
-def validate_artifact_file(
+def validate_artifact_text(
     ctx: AppContext,
-    work_dir: Path,
+    work_dir: Path | None,
     artifact_id: str,
-    file_path: Path,
+    rel_label: str,
+    text: str,
 ) -> tuple[list[CheckResult], bool]:
-    """校验单个制品文件，返回 (检查结果列表, 是否全部通过无错误)。"""
+    """校验单个制品文本内容（支持 worktree 文件与状态分支内存文本）。"""
     results: list[CheckResult] = []
     contracts = ctx.contracts
     common = contracts.get("common", {})
     art_cfg = contracts.get("artifacts", {}).get(artifact_id)
-    rel_label = file_path.relative_to(work_dir).as_posix()
 
     if not art_cfg:
         results.append(CheckResult("fail", f"{rel_label}: 制品类型", f"契约中未定义制品 '{artifact_id}'"))
         return results, False
 
-    if not file_path.is_file():
-        results.append(CheckResult("fail", f"{rel_label}: 文件存在", "文件不存在"))
-        return results, False
-
-    text = file_path.read_text(encoding="utf-8")
     try:
         header, body = parse_front_matter(text)
     except FrontMatterError as exc:
@@ -226,7 +221,7 @@ def validate_artifact_file(
                 if not log:
                     ev_errors.append(f"第 {idx} 条 evidence 缺少 log")
                 else:
-                    log_path = work_dir / log
+                    log_path = (work_dir / log) if work_dir is not None else (ctx.repo_root / log)
                     if not log_path.is_file() and not (ctx.repo_root / log).is_file():
                         ev_errors.append(f"第 {idx} 条 evidence 的 log 文件不存在: {log}")
     if ev_required and art_status != "draft":
@@ -247,7 +242,7 @@ def validate_artifact_file(
 
     # 7. inputs 过期检测（warning）
     inputs = header.get("inputs")
-    if isinstance(inputs, list) and inputs:
+    if isinstance(inputs, list) and inputs and work_dir is not None:
         stale_msgs: list[str] = []
         for ref_str in inputs:
             if not isinstance(ref_str, str):
@@ -326,6 +321,19 @@ def validate_artifact_file(
     return results, passed
 
 
+def validate_artifact_file(
+    ctx: AppContext,
+    work_dir: Path,
+    artifact_id: str,
+    file_path: Path,
+) -> tuple[list[CheckResult], bool]:
+    """校验单个制品文件，返回 (检查结果列表, 是否全部通过无错误)。"""
+    rel_label = file_path.relative_to(work_dir).as_posix()
+    if not file_path.is_file():
+        return [CheckResult("fail", f"{rel_label}: 文件存在", "文件不存在")], False
+    return validate_artifact_text(ctx, work_dir, artifact_id, rel_label, file_path.read_text(encoding="utf-8"))
+
+
 def collect_work_item_artifacts(
     work_dir: Path,
     contracts: dict[str, Any],
@@ -361,12 +369,67 @@ def collect_work_item_artifacts(
     return items
 
 
+def validate_work_item_by_id(
+    ctx: AppContext,
+    work_id: str,
+    work_dir: Path | None = None,
+    only_artifact: str | None = None,
+) -> tuple[list[CheckResult], bool]:
+    """校验单个工作项（branch 模式下同时校验状态分支中的 status/ledger/gates 与工作树中的制品）。"""
+    all_results: list[CheckResult] = []
+    all_ok = True
+    validated_state_keys: set[str] = set()
+
+    if ctx.state_mode == "branch":
+        item = ctx.state_store.find_item(work_id)
+        if item is not None:
+            dname = item["dir_name"]
+            if not only_artifact or only_artifact == "status":
+                raw_st = ctx.state_store.read_raw_file(dname, "status.md")
+                if raw_st is not None:
+                    res, ok = validate_artifact_text(ctx, work_dir, "status", "status.md", raw_st)
+                    all_results.extend(res)
+                    all_ok = all_ok and ok
+                    validated_state_keys.add("status.md")
+            if not only_artifact or only_artifact == "ledger":
+                raw_lg = ctx.state_store.load_ledger(work_id, dname)
+                if raw_lg is not None:
+                    res, ok = validate_artifact_text(ctx, work_dir, "ledger", "ledger.md", raw_lg)
+                    all_results.extend(res)
+                    all_ok = all_ok and ok
+                    validated_state_keys.add("ledger.md")
+            if not only_artifact or only_artifact == "gate":
+                for gid, _gh, _gb in ctx.state_store.list_gates(work_id, dname):
+                    rel_g = f"gates/{gid}.md"
+                    raw_g = ctx.state_store.read_raw_file(dname, rel_g)
+                    if raw_g is not None:
+                        res, ok = validate_artifact_text(ctx, work_dir, "gate", rel_g, raw_g)
+                        all_results.extend(res)
+                        all_ok = all_ok and ok
+                        validated_state_keys.add(rel_g)
+
+    if work_dir is not None and work_dir.is_dir():
+        items = collect_work_item_artifacts(work_dir, ctx.contracts, only_artifact=only_artifact)
+        for art_id, path in items:
+            rel = path.relative_to(work_dir).as_posix()
+            if rel in validated_state_keys:
+                continue
+            res, ok = validate_artifact_file(ctx, work_dir, art_id, path)
+            all_results.extend(res)
+            all_ok = all_ok and ok
+
+    return all_results, all_ok
+
+
 def validate_work_item(
     ctx: AppContext,
     work_dir: Path,
     only_artifact: str | None = None,
 ) -> tuple[list[CheckResult], bool]:
     """校验单个工作项的全部（或指定）制品。"""
+    m = re.match(r"^((?:REQ|BUG|DEBT|INC)-\d{4})(?:-|$)", work_dir.name)
+    if ctx.state_mode == "branch" and m:
+        return validate_work_item_by_id(ctx, m.group(1), work_dir=work_dir, only_artifact=only_artifact)
     items = collect_work_item_artifacts(work_dir, ctx.contracts, only_artifact=only_artifact)
     all_results: list[CheckResult] = []
     all_ok = True
@@ -379,15 +442,35 @@ def validate_work_item(
 
 
 def cmd_validate(ctx: AppContext, args: Any) -> int:
-    work_dirs: list[Path] = []
+    targets: list[tuple[str, str, Path | None]] = []  # (work_id, label, work_dir)
     if args.all:
-        work_dirs = ctx.list_work_dirs()
-        if not work_dirs:
+        seen_ids: set[str] = set()
+        if ctx.state_mode == "branch":
+            for it in ctx.state_store.list_items():
+                wid = it["id"]
+                seen_ids.add(wid)
+                targets.append((wid, it["dir_name"], ctx.find_work_dir_optional(wid)))
+        for wdir in ctx.list_work_dirs():
+            m = re.match(r"^((?:REQ|BUG|DEBT|INC)-\d{4})(?:-|$)", wdir.name)
+            wid = m.group(1) if m else wdir.name
+            if wid not in seen_ids:
+                seen_ids.add(wid)
+                targets.append((wid, wdir.name, wdir))
+        if not targets:
             ctx.emit("未找到任何工作项。", {"work_items": [], "ok": True})
             return 0
     elif args.ids:
         for wid in args.ids:
-            work_dirs.append(ctx.find_work_dir(wid))
+            if ctx.state_mode == "branch":
+                it = ctx.state_store.find_item(wid)
+                wdir = ctx.find_work_dir_optional(wid)
+                if it is None and wdir is None:
+                    raise UsageError(f"未找到工作项 {wid}")
+                label = it["dir_name"] if it is not None else wdir.name  # type: ignore[union-attr]
+                targets.append((wid, label, wdir))
+            else:
+                wdir = ctx.find_work_dir(wid)
+                targets.append((wid, wdir.name, wdir))
     else:
         raise UsageError("请指定工作项 ID 或使用 --all")
 
@@ -395,15 +478,15 @@ def cmd_validate(ctx: AppContext, args: Any) -> int:
     lines: list[str] = []
     json_items: list[dict[str, Any]] = []
 
-    for wdir in work_dirs:
-        res, ok = validate_work_item(ctx, wdir, only_artifact=args.artifact)
+    for wid, label, wdir in targets:
+        res, ok = validate_work_item_by_id(ctx, wid, work_dir=wdir, only_artifact=args.artifact)
         if not ok:
             overall_ok = False
-        lines.append(f"[{wdir.name}] {'通过' if ok else '未通过'}")
+        lines.append(f"[{label}] {'通过' if ok else '未通过'}")
         for r in res:
             lines.append(r.format_line())
         json_items.append({
-            "work_item": wdir.name,
+            "work_item": label,
             "ok": ok,
             "checks": [r.to_dict() for r in res],
         })

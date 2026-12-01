@@ -75,7 +75,7 @@ _STATE_LABELS = {
 
 
 class _WorkItemSource:
-    """统一封装 worktree 目录或 git 分支上的工作项文件读取。"""
+    """统一封装 worktree 目录或 git 分支上的工作项文件读取（可选叠加独立状态分支的 status/gates/ledger）。"""
 
     def __init__(
         self,
@@ -84,45 +84,52 @@ class _WorkItemSource:
         work_prefix: str,
         work_dir: Path | None = None,
         branch_files: list[str] | None = None,
+        state_overlay: dict[str, str] | None = None,
     ) -> None:
         self.repo = repo
         self.source = source  # "worktree" or branch name
         self.work_prefix = work_prefix  # e.g. "docs/work/REQ-0001-login"
         self.work_dir = work_dir
         self._branch_files = branch_files or []
+        self._state_overlay = state_overlay or {}
         self._cache: dict[str, str | None] = {}
 
     @property
     def is_worktree(self) -> bool:
-        return self.source == "worktree" and self.work_dir is not None
+        return self.work_dir is not None and self.work_dir.is_dir()
 
     def list_rel_files(self) -> list[str]:
-        if self.is_worktree and self.work_dir is not None:
-            result: list[str] = []
-            for p in sorted(self.work_dir.rglob("*.md")):
+        found: set[str] = set(self._state_overlay.keys())
+        if self.work_dir is not None and self.work_dir.is_dir():
+            for p in self.work_dir.rglob("*.md"):
                 if p.is_file():
-                    result.append(p.relative_to(self.work_dir).as_posix())
-            return result
-        prefix = f"{self.work_prefix}/"
-        return sorted(
-            f[len(prefix):]
-            for f in self._branch_files
-            if f.startswith(prefix) and f.endswith(".md")
-        )
+                    found.add(p.relative_to(self.work_dir).as_posix())
+        else:
+            prefix = f"{self.work_prefix}/"
+            for f in self._branch_files:
+                if f.startswith(prefix) and f.endswith(".md"):
+                    found.add(f[len(prefix):])
+        return sorted(found)
 
     def read_text(self, rel_path: str) -> str | None:
+        if rel_path in self._state_overlay:
+            return self._state_overlay[rel_path]
         if rel_path in self._cache:
             return self._cache[rel_path]
-        if self.is_worktree and self.work_dir is not None:
+        if self.work_dir is not None and self.work_dir.is_dir():
             p = self.work_dir / rel_path
             txt = p.read_text(encoding="utf-8") if p.is_file() else None
-        else:
+        elif self.source and self.source != "worktree":
             txt = git_show_file(self.repo, self.source, f"{self.work_prefix}/{rel_path}")
+        else:
+            txt = None
         self._cache[rel_path] = txt
         return txt
 
     def exists(self, rel_path: str) -> bool:
-        if self.is_worktree and self.work_dir is not None:
+        if rel_path in self._state_overlay:
+            return True
+        if self.work_dir is not None and self.work_dir.is_dir():
             return (self.work_dir / rel_path).is_file()
         full = f"{self.work_prefix}/{rel_path}"
         return full in self._branch_files
@@ -395,17 +402,89 @@ def _extract_ac_and_tasks(
 
 
 def _collect_latest_sources(ctx: AppContext) -> list[dict[str, Any]]:
-    """收集工作区与所有本地 wi/*、hotfix/* 分支上的工作项，同 ID 取 updated 最新（并列优先 worktree）。"""
+    """收集工作项权威状态：
+    - branch 模式：从独立状态分支单次批量读取全部 status/gates/ledger（零分支漂移），业务制品按工作树 -> 工作分支 -> base_branch 回退读取；
+    - worktree 模式：扫描工作区与全部本地分支（含 develop/main/wi/*/hotfix/*/codex/*），同 ID 取 updated 最新，并标记工作树是否滞后。
+    """
+    if ctx.state_mode == "branch":
+        all_state_files = ctx.state_store.read_all_files()
+        by_dir: dict[str, dict[str, str]] = {}
+        for path, txt in all_state_files.items():
+            if not path.startswith("work/"):
+                continue
+            parts = path.split("/", 2)
+            if len(parts) == 3:
+                by_dir.setdefault(parts[1], {})[parts[2]] = txt
+
+        local_branches = set(list_local_branches(ctx.repo_root))
+        base_branch = str(ctx.team.get("git", {}).get("base_branch", "main")).strip()
+        branch_files_cache: dict[str, list[str]] = {}
+
+        def _get_branch_files(br: str) -> list[str]:
+            if br not in branch_files_cache:
+                branch_files_cache[br] = list_tree_files(ctx.repo_root, br, "docs/work")
+            return branch_files_cache[br]
+
+        out: list[dict[str, Any]] = []
+        for dir_name in sorted(by_dir.keys()):
+            overlay = by_dir[dir_name]
+            raw_st = overlay.get("status.md")
+            if raw_st is None:
+                continue
+            try:
+                sdata, body = parse_front_matter(raw_st)
+            except FrontMatterError:
+                continue
+            wid = str(sdata.get("id", "")).strip()
+            if not wid:
+                continue
+
+            wdir = ctx.find_work_dir_optional(wid)
+            art_source = "worktree" if wdir is not None else ""
+            bfiles: list[str] = []
+            if wdir is None:
+                wi_br = str(sdata.get("branch", "")).strip()
+                if wi_br and wi_br in local_branches:
+                    art_source = wi_br
+                    bfiles = _get_branch_files(wi_br)
+                elif base_branch and base_branch in local_branches:
+                    art_source = base_branch
+                    bfiles = _get_branch_files(base_branch)
+
+            src = _WorkItemSource(
+                ctx.repo_root,
+                art_source,
+                f"docs/work/{dir_name}",
+                work_dir=wdir,
+                branch_files=bfiles,
+                state_overlay=overlay,
+            )
+            out.append({
+                "id": wid,
+                "dir_name": dir_name,
+                "data": sdata,
+                "body": body,
+                "source_obj": src,
+                "source": ctx.state_branch,
+                "updated": str(sdata.get("updated", "")).strip(),
+                "in_worktree": wdir is not None,
+                "can_mutate": True,
+                "worktree_behind": False,
+            })
+        return sorted(out, key=lambda x: x["id"])
+
+    # worktree 兼容模式：扫描工作区与全部本地分支（跳过状态分支自身）
     best: dict[str, dict[str, Any]] = {}
     worktree_ids: dict[str, tuple[str, Path]] = {}
 
-    def _consider(status_data: dict[str, Any], body: str, src: _WorkItemSource) -> None:
+    def _consider(status_data: dict[str, Any], body: str, src: _WorkItemSource, dir_name: str) -> None:
         wid = str(status_data.get("id", "")).strip()
         if not wid:
             return
         upd = str(status_data.get("updated", "")).strip()
         rec = {
             "id": wid,
+            "dir_name": dir_name,
             "data": status_data,
             "body": body,
             "source_obj": src,
@@ -413,25 +492,29 @@ def _collect_latest_sources(ctx: AppContext) -> list[dict[str, Any]]:
             "updated": upd,
         }
         prev = best.get(wid)
-        if prev is None or upd > prev["updated"] or (upd == prev["updated"] and src.is_worktree):
+        if prev is None or upd > prev["updated"] or (upd == prev["updated"] and src.source == "worktree"):
             best[wid] = rec
 
     # 1. 当前工作区
-    for wdir in ctx.list_work_dirs():
-        try:
-            sdata, body = ctx.load_status(wdir)
-        except Exception:
-            continue
-        wid = str(sdata.get("id", "")).strip()
-        rel_prefix = wdir.relative_to(ctx.repo_root).as_posix()
-        src = _WorkItemSource(ctx.repo_root, "worktree", rel_prefix, work_dir=wdir)
-        if wid:
-            worktree_ids[wid] = (str(sdata.get("updated", "")).strip(), wdir)
-        _consider(sdata, body, src)
+    work_root = ctx.work_root()
+    if work_root.is_dir():
+        for wdir in sorted(work_root.iterdir()):
+            if not wdir.is_dir() or not (wdir / "status.md").is_file():
+                continue
+            try:
+                sdata, body = ctx.load_status(wdir)
+            except Exception:
+                continue
+            wid = str(sdata.get("id", "")).strip()
+            rel_prefix = wdir.relative_to(ctx.repo_root).as_posix()
+            src = _WorkItemSource(ctx.repo_root, "worktree", rel_prefix, work_dir=wdir)
+            if wid:
+                worktree_ids[wid] = (str(sdata.get("updated", "")).strip(), wdir)
+            _consider(sdata, body, src, wdir.name)
 
-    # 2. 本地 wi/* 与 hotfix/* 分支
+    # 2. 全部本地分支（不再遗漏 develop / main / codex/* 等分支）
     for branch in list_local_branches(ctx.repo_root):
-        if not (branch.startswith("wi/") or branch.startswith("hotfix/")):
+        if branch == ctx.state_branch:
             continue
         files = list_tree_files(ctx.repo_root, branch, "docs/work")
         status_files = [f for f in files if f.endswith("/status.md")]
@@ -444,20 +527,27 @@ def _collect_latest_sources(ctx: AppContext) -> list[dict[str, Any]]:
             except FrontMatterError:
                 continue
             wprefix = sf.rsplit("/status.md", 1)[0]
+            dname = wprefix.split("/")[-1]
             src = _WorkItemSource(ctx.repo_root, branch, wprefix, branch_files=files)
-            _consider(sdata, body, src)
+            _consider(sdata, body, src, dname)
 
-    out: list[dict[str, Any]] = []
+    out_legacy: list[dict[str, Any]] = []
     for wid in sorted(best.keys()):
         rec = best[wid]
         wt_info = worktree_ids.get(wid)
         rec["in_worktree"] = wt_info is not None
         rec["can_mutate"] = rec["source"] == "worktree"
-        out.append(rec)
-    return out
+        rec["worktree_behind"] = (wt_info is not None) and (rec["source"] != "worktree")
+        out_legacy.append(rec)
+    return out_legacy
 
 
-def _evaluate_item_checks(ctx: AppContext, work_dir: Path, status_data: dict[str, Any]) -> list[dict[str, Any]]:
+def _evaluate_item_checks(
+    ctx: AppContext,
+    work_dir: Path | None,
+    status_data: dict[str, Any],
+    dir_name: str = "",
+) -> list[dict[str, Any]]:
     wi_type = str(status_data.get("type", "req"))
     wi_tier = str(status_data.get("tier", "M"))
     cur_state = str(status_data.get("state", ""))
@@ -469,7 +559,7 @@ def _evaluate_item_checks(ctx: AppContext, work_dir: Path, status_data: dict[str
         if raw_to == "@resume":
             resume_to = str(get_nested(status_data, "blocked.resume_to", "")).strip()
             to_disp = f"resume -> {resume_to or '(未设置)'}"
-        checks = [evaluate_requirement(ctx, work_dir, status_data, r) for r in tr.get("requires", [])]
+        checks = [evaluate_requirement(ctx, work_dir, status_data, r, dir_name=dir_name) for r in tr.get("requires", [])]
         ok = all(c.status != "fail" for c in checks)
         result.append({
             "from": cur_state,
@@ -877,11 +967,11 @@ def _build_rich_item(
             "detail": f["artifact"],
         })
 
-    # 8. 实时下一阶段门槛检查（仅对 worktree 项）
+    # 8. 实时下一阶段门槛检查（branch 模式或 worktree 项）
     checks: list[dict[str, Any]] = []
-    if include_checks and src.is_worktree and src.work_dir is not None and state not in TERMINAL_STATES:
+    if include_checks and (ctx.state_mode == "branch" or (src.is_worktree and src.work_dir is not None)) and state not in TERMINAL_STATES:
         try:
-            checks = _evaluate_item_checks(ctx, src.work_dir, d)
+            checks = _evaluate_item_checks(ctx, src.work_dir, d, dir_name=rec.get("dir_name", ""))
         except Exception:
             checks = []
 
@@ -944,6 +1034,7 @@ def _build_rich_item(
         "source": rec["source"],
         "in_worktree": rec["in_worktree"],
         "can_mutate": rec["can_mutate"],
+        "worktree_behind": bool(rec.get("worktree_behind", False)),
         "has_ui": has_ui,
         "sensitive": sensitive,
         "masked": mask_sensitive,
@@ -1266,6 +1357,8 @@ def build_board_snapshot(ctx: AppContext, include_checks: bool = True) -> dict[s
             "project_name": str(proj_cfg.get("name", ctx.repo_root.name)),
             "project_kind": str(proj_cfg.get("kind", "")),
             "framework": str(team.get("framework", f"agent-team@{ctx.kit_version}")),
+            "state_mode": ctx.state_mode,
+            "state_branch": ctx.state_branch if ctx.state_mode == "branch" else "",
             "current_branch": current_branch(ctx.repo_root),
             "dirty_work_files": list_dirty_work_files(ctx.repo_root),
             "thresholds": {

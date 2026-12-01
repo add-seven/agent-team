@@ -196,3 +196,19 @@ agentteam doctor
 ```
 agentteam next-id <req|bug|debt|inc>
 ```
+
+### state
+```
+agentteam state init
+agentteam state show <ID> [--file status.md|ledger.md|gates/<gate>.md]
+agentteam state set <ID> <key> <value> [--by cto|human] [--reason TEXT]
+agentteam state migrate [--delete-worktree-copies] [--dry-run]
+agentteam state pull [--remote origin]
+agentteam state push [--remote origin]
+agentteam state log [<ID>] [--limit 20]
+```
+管理独立 Git 状态分支（默认 `agent-team/state`，配置位于 `team.toml [state]`）：
+- `mode = "branch"` 时，`status.md`、`gates/*.md`、`ledger.md` 统一通过 Git plumbing 无工作树直接读写到 `refs/heads/agent-team/state`，跨所有业务分支与 worktree 保持全局唯一真相；业务分支只保留与代码版本强绑定的制品和静态 `meta.toml`（供 `verify-merge` 校验）。
+- `state set` 仅允许修改白名单元数据字段（`verifying.*`、`budget.*`、`escaped_from`、`severity`、`priority`、`tier`、`has_ui`、`sensitive`、`branch`、`title`、`merge_scope`、`links.*`），禁止绕过 `transition` 直接改 `state`。
+- `state migrate` 扫描当前工作区与**全部本地分支**（含 `main`/`develop`/`wi/*`/`hotfix/*`/`codex/*` 等）取最新 `updated` 收敛写入 `agent-team/state`，生成 `meta.toml`，并将 `team.toml` 切换为 `mode = "branch"`。
+- `state pull` / `push` 与远端同步状态分支；`state log` 查看状态分支提交审计历史。
