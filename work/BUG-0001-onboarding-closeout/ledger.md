@@ -9,6 +9,24 @@ author_role = "cto"
 <!-- 运行 `agentteam ledger <ID> --write` 自动填充下方标记之间的统计数据。 -->
 
 <!-- agentteam:ledger:start -->
+### 自动统计摘要
+
+| 阶段 | 停留时长（分钟） |
+|---|---|
+| reported | 2.7 |
+| triaged | 0.0 |
+| fixing | 15.6 |
+| verifying | 10.8 |
+| closed | 0.0 |
+
+- 返工轮次：`rework=0`，`handoff=0`，`reopen=0`
+- Token 消耗：`0 / 2000000`
+
+#### 发现项统计
+- `review.md`: major=2
+
+#### 闸门审批
+- `merge`: approved（审批人: platform:add-seven，时间: 2026-12-01T21:26:34+08:00）
 <!-- agentteam:ledger:end -->
 
 ## 资源消耗
