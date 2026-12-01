@@ -3,12 +3,12 @@ work_item = "REQ-0001"
 artifact = "gate"
 author_role = "cto"
 gate = "onboarding"
-decision = "pending"
-approver = ""
-quote = ""
-decided_at = ""
+decision = "approved"
+approver = "用户（本会话）"
+quote = "批准"
+decided_at = "2026-12-01T20:53:20+08:00"
 artifacts = []
-status = "in_review"
+status = "approved"
 round = 1
 inputs = []
 +++
@@ -36,3 +36,4 @@ inputs = []
 ## 审批记录
 
 第 1 轮，待人工审批。
+- [2026-12-01T20:53:20+08:00] Round 1 | approved | 用户（本会话） | 批准
