@@ -1,0 +1,112 @@
+Live work item evidence, read only. Local remote-tracking ref consulted.
+
+$ git rev-parse refs/remotes/origin/main
+07591afeb247c0f2dfa070bbbe0d14bc2b1a680b
+exit_code=0
+
+$ git merge-base --is-ancestor 5190535546c4246f8f6d3e57beb1f4993d3b7e4c refs/remotes/origin/main
+exit_code=0
+
+$ git show -s --format=%h %s 07591afeb247c0f2dfa070bbbe0d14bc2b1a680b
+07591af Merge pull request #2 from add-seven/wi/REQ-0001-onboarding
+exit_code=0
+
+$ git show agent-team/state:work/REQ-0001-onboarding/gates/onboarding.md
++++
+work_item = "REQ-0001"
+artifact = "gate"
+author_role = "cto"
+gate = "onboarding"
+decision = "approved"
+approver = "用户（本会话）"
+quote = "批准"
+decided_at = "2026-12-01T20:53:20+08:00"
+artifacts = []
+status = "approved"
+round = 1
+inputs = []
++++
+
+## 结论摘要
+
+存量接入基线已随 GitHub PR #2 合入主干 `07591afeb247c0f2dfa070bbbe0d14bc2b1a680b`。请在对话中批准或驳回正式 onboarding。
+
+## 关键决策
+
+- 采用 agent-team 0.5.0 固定 Kit 和独立状态分支。Python CLI 无独立应用服务或测试账号，环境验证使用 Python、Git 和仓库测试命令。
+- `4f56305` 和 `a73b633` 已进入远端主干。当前新增存量豁免 0 项，派生高危 BUG 0 项。
+
+## 风险
+
+- PR #2 的 Guard 当时因上述两笔历史提交失败，实际合并仍然发生。该 PR 的合并记录不能作为 Guard 强制阻断的证据。
+- 安全扫描唯一全量命中为已复核的测试占位样本。SAST 和依赖审计未配置，本轮未执行。
+
+## 证据
+
+- 合并结果及候选一致性。远端主干与受审候选的 Git tree 相同，`git diff --exit-code HEAD origin/main` 退出 0。[PR #2](https://github.com/add-seven/agent-team/pull/2)
+- `doctor` 与 `validate REQ-0001` 退出 0。独立 QA 基线 46/46，PR 测试和合入后主干 CI 均通过。[主干 CI](https://github.com/add-seven/agent-team/actions/runs/46650032119)
+- PR Guard 退出 1，密钥扫描与制品校验通过。[PR Guard](https://github.com/add-seven/agent-team/actions/runs/46649447018)
+
+## 审批记录
+
+第 1 轮，待人工审批。
+- [2026-12-01T20:53:20+08:00] Round 1 | approved | 用户（本会话） | 批准
+exit_code=0
+
+$ python3 -B .agent-team/kit/scripts/agentteam.py state show REQ-0001
++++
+id = "REQ-0001"
+type = "req"
+title = "已有项目接入 agent-team"
+slug = "onboarding"
+tier = "S"
+priority = "P0"
+state = "blocked"
+holder = "cto"
+branch = "wi/REQ-0001-onboarding"
+has_ui = false
+sensitive = false
+merge_scope = []
+created = "2026-12-01T19:44:44+08:00"
+updated = "2026-12-01T20:53:37+08:00"
+severity = ""
+escaped_from = ""
+
+[verifying]
+review = "pending"
+qa = "pending"
+security = "na"
+
+[rounds]
+rework = 0
+handoff = 0
+reopen = 0
+
+[blocked]
+reason = "agent-team 0.5.0 未配置 onboarding 已批准且已合入后的结项迁移，triaged -> closed 干跑退出 1。"
+unblock_by = "cto"
+since = "2026-12-01T20:53:37+08:00"
+resume_to = "triaged"
+
+[links]
+bugs = []
+debts = []
+adrs = []
+parent = ""
+
+[budget]
+tokens_used = 0
+tokens_limit = 2000000
++++
+
+## 状态历史
+
+| 时间 | 从 | 到 | 操作者 | 依据 |
+|---|---|---|---|---|
+| 2026-12-01T19:44:44+08:00 | — | triaged | cto | 创建工作项 |
+| 2026-12-01T19:51:20+08:00 | triaged | blocked | cto | 本地接入基线证据已齐，等待存量 Git 历史判定与初始化文件入库 |
+| 2026-12-01T20:51:23+08:00 | blocked | triaged | cto | 核实 GitHub PR #2 已合入 origin/main 07591af，初始化文件已入库，两笔历史提交均已进入主干，主干 CI 通过 |
+| 2026-12-01T20:53:37+08:00 | triaged | blocked | cto | onboarding 已获批且 PR #2 已合入，结项干跑被状态机拒绝 |
+
+exit_code=0
+
