@@ -1,0 +1,7 @@
+id = "REQ-0001"
+type = "req"
+slug = "onboarding"
+tier = "S"
+has_ui = false
+sensitive = false
+merge_scope = []
