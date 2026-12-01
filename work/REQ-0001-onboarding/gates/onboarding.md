@@ -15,20 +15,24 @@ inputs = []
 
 ## 结论摘要
 
-<!-- 一段话交代：本次请求通过哪道闸门、工作项当前进展、是否全部满足前置校验与下游接手验收，以及需要人类做什么（chat 闸门：在对话中回复「批准/驳回 + 理由」；platform 闸门：前往代码托管平台亲自批准 PR 或触发生产部署）。 -->
+存量接入基线已随 GitHub PR #2 合入主干 `07591afeb247c0f2dfa070bbbe0d14bc2b1a680b`。请在对话中批准或驳回正式 onboarding。
 
 ## 关键决策
 
-<!-- 提炼本次制品中最需要人类拍板的 2–5 个核心决策点（如范围取舍、架构选型、交互方案、权限或发布策略），附推荐选项。 -->
+- 采用 agent-team 0.5.0 固定 Kit 和独立状态分支。Python CLI 无独立应用服务或测试账号，环境验证使用 Python、Git 和仓库测试命令。
+- `4f56305` 和 `a73b633` 已进入远端主干。当前新增存量豁免 0 项，派生高危 BUG 0 项。
 
 ## 风险
 
-<!-- 列出已知风险、未覆盖范围、被 deferred 的发现项及缓解措施；若存在争议或评审会分歧，附上各角色立场链接。 -->
+- PR #2 的 Guard 当时因上述两笔历史提交失败，实际合并仍然发生。该 PR 的合并记录不能作为 Guard 强制阻断的证据。
+- 安全扫描唯一全量命中为已复核的测试占位样本。SAST 和依赖审计未配置，本轮未执行。
 
 ## 证据
 
-<!-- 列出被审批制品版本链接、下游接手记录（handoff/*）结论、CI / 测试 / 安全扫描证据路径与 `agentteam validate` 结果。 -->
+- 合并结果及候选一致性。远端主干与受审候选的 Git tree 相同，`git diff --exit-code HEAD origin/main` 退出 0。[PR #2](https://github.com/add-seven/agent-team/pull/2)
+- `doctor` 与 `validate REQ-0001` 退出 0。独立 QA 基线 46/46，PR 测试和合入后主干 CI 均通过。[主干 CI](https://github.com/add-seven/agent-team/actions/runs/46650032119)
+- PR Guard 退出 1，密钥扫描与制品校验通过。[PR Guard](https://github.com/add-seven/agent-team/actions/runs/46649447018)
 
 ## 审批记录
 
-<!-- 由 `agentteam gate record` 写入后同步摘要：审批人、决定（approved / rejected）、时间与原话引用；如驳回，注明返工要求。 -->
+第 1 轮，待人工审批。
