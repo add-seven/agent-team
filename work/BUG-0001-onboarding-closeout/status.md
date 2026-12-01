@@ -12,13 +12,13 @@ has_ui = false
 sensitive = false
 merge_scope = []
 created = "2026-12-01T20:57:30+08:00"
-updated = "2026-12-01T21:15:51+08:00"
+updated = "2026-12-01T21:15:53+08:00"
 severity = "S2"
 escaped_from = ""
 
 [verifying]
 review = "pending"
-qa = "pending"
+qa = "approved"
 security = "na"
 
 [rounds]
