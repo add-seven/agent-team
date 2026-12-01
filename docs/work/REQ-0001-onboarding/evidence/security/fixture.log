@@ -1,0 +1,9 @@
+tests/test_security_and_project.py:73 与业务基线 4fb6c9a 对应文件字节一致。
+AST 复核：该行归属 test_secrets_detection_and_allowlist，赋给 secret_line 的匹配字面量为 AWS 访问密钥格式占位样本。
+$ python3 -B -m unittest discover -s tests -p test_security_and_project.py -k test_secrets_detection_and_allowlist
+.
+----------------------------------------------------------------------
+Ran 1 test in 0.226s
+
+OK
+exit_code=0
