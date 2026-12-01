@@ -1,0 +1,38 @@
+Command: python3 -B .agent-team/kit/scripts/agentteam.py --repo <isolated-repo> new req onboarding --title 已有项目接入 agent-team --tier S --priority P0 --no-ui --branch
+✓ 已创建工作项 REQ-0001
+  目录: docs/work/REQ-0001-onboarding
+  分支: wi/REQ-0001-onboarding
+  文件: status.md, ledger.md
+exit_code=0
+Command: python3 -B .agent-team/kit/scripts/agentteam.py --repo <isolated-repo> gate request REQ-0001 onboarding
+=== 闸门审批请求：已有项目接入完成 (onboarding) ===
+工作项: REQ-0001 (已有项目接入 agent-team)
+轮次: 1
+被审制品: 无
+接手验收: 无
+未关闭发现项: 0
+通道: chat — 请在对话中回复：批准/驳回 + 理由
+记录文件: docs/work/REQ-0001-onboarding/gates/onboarding.md
+exit_code=0
+Command: python3 -B .agent-team/kit/scripts/agentteam.py --repo <isolated-repo> gate record REQ-0001 onboarding --decision approved --approver Human --quote 批准
+✓ 已记录闸门 onboarding 决定: approved（审批人: Human，位置: docs/work/REQ-0001-onboarding/gates/onboarding.md）
+exit_code=0
+Command: python3 -B .agent-team/kit/scripts/agentteam.py --repo <isolated-repo> check REQ-0001 --to closed
+REQ-0001 (req/S) 当前状态: triaged
+
+-> closed [可执行]
+  ✓ onboarding_closeout: fc10fb299e27 已进入 refs/heads/main
+  ✓ artifact_valid:ledger
+  ✓ findings_closed:blocker,major
+  ✓ findings_linked
+exit_code=0
+Command: python3 -B .agent-team/kit/scripts/agentteam.py --repo <isolated-repo> transition REQ-0001 closed --by cto --reason 已批准且合入
+REQ-0001: triaged -> closed
+  ✓ onboarding_closeout: fc10fb299e27 已进入 refs/heads/main
+  ✓ artifact_valid:ledger
+  ✓ findings_closed:blocker,major
+  ✓ findings_linked
+✓ 状态已更新为 closed (docs/work/REQ-0001-onboarding/status.md)
+exit_code=0
+
+fixture_exit_code=0

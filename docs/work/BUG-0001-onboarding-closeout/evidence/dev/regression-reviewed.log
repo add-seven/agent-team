@@ -1,0 +1,15 @@
+Context: isolated final archive containing the source changes and applied human patch.
+Command: python3 -B -m unittest discover -s tests -p test_onboarding_closeout.py -v
+test_annotated_closeout_tag_survives_work_branch_cleanup (test_onboarding_closeout.TestOnboardingCloseout.test_annotated_closeout_tag_survives_work_branch_cleanup) ... ok
+test_approved_onboarding_closes_after_remote_main_contains_candidate (test_onboarding_closeout.TestOnboardingCloseout.test_approved_onboarding_closes_after_remote_main_contains_candidate) ... ok
+test_approved_onboarding_must_be_in_target_history (test_onboarding_closeout.TestOnboardingCloseout.test_approved_onboarding_must_be_in_target_history) ... ok
+test_explicit_upstream_target_overrides_origin_in_a_fork (test_onboarding_closeout.TestOnboardingCloseout.test_explicit_upstream_target_overrides_origin_in_a_fork) ... ok
+test_merged_onboarding_still_requires_approval (test_onboarding_closeout.TestOnboardingCloseout.test_merged_onboarding_still_requires_approval) ... ok
+test_regular_work_item_cannot_close_via_onboarding (test_onboarding_closeout.TestOnboardingCloseout.test_regular_work_item_cannot_close_via_onboarding) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 57.936s
+
+OK
+
+exit_code=0

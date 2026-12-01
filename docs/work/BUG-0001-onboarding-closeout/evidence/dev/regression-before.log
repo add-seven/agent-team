@@ -1,0 +1,22 @@
+Command: python3 -B -m unittest discover -s tests -p test_onboarding_closeout.py -k test_approved_onboarding_closes_after_remote_main_contains_candidate -v
+test_approved_onboarding_closes_after_remote_main_contains_candidate (test_onboarding_closeout.TestOnboardingCloseout.test_approved_onboarding_closes_after_remote_main_contains_candidate) ... FAIL
+
+======================================================================
+FAIL: test_approved_onboarding_closes_after_remote_main_contains_candidate (test_onboarding_closeout.TestOnboardingCloseout.test_approved_onboarding_closes_after_remote_main_contains_candidate)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/var/folders/cd/m4x3jyb17552kpy8dpt8_q400000gn/T/agentteam-onboarding-closeout.w8fKpQWUuy/candidate/tests/test_onboarding_closeout.py", line 45, in test_approved_onboarding_closes_after_remote_main_contains_candidate
+    self.cli("check", "REQ-0001", "--to", "closed")
+    ~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/var/folders/cd/m4x3jyb17552kpy8dpt8_q400000gn/T/agentteam-onboarding-closeout.w8fKpQWUuy/candidate/tests/test_onboarding_closeout.py", line 28, in cli
+    self.assertEqual(code, expected, out + err)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 1 != 0 : REQ-0001 当前状态 'triaged' 没有匹配的可用迁移
+
+
+----------------------------------------------------------------------
+Ran 1 test in 7.428s
+
+FAILED (failures=1)
+
+exit_code=1
