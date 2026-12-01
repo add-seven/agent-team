@@ -3,12 +3,12 @@ work_item = "BUG-0001"
 artifact = "gate"
 author_role = "cto"
 gate = "merge"
-decision = "pending"
-approver = ""
-quote = ""
-decided_at = ""
+decision = "approved"
+approver = "platform:add-seven"
+quote = "已合并，继续复核并关闭 BUG-0001 和 REQ-0001。"
+decided_at = "2026-12-01T21:26:34+08:00"
 artifacts = ["review.md@0bfbf33", "test-report.md@097ff54"]
-status = "in_review"
+status = "approved"
 round = 1
 inputs = ["review.md@0bfbf33", "test-report.md@097ff54"]
 +++
@@ -32,3 +32,4 @@ inputs = ["review.md@0bfbf33", "test-report.md@097ff54"]
 ## 审批记录
 
 <!-- 由 `agentteam gate record` 写入后同步摘要：审批人、决定（approved / rejected）、时间与原话引用；如驳回，注明返工要求。 -->
+- [2026-12-01T21:26:34+08:00] Round 1 | approved | platform:add-seven | 已合并，继续复核并关闭 BUG-0001 和 REQ-0001。
