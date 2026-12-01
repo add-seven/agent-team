@@ -1,0 +1,50 @@
++++
+id = "BUG-0001"
+type = "bug"
+title = "修复已批准 onboarding 无法结项"
+slug = "onboarding-closeout"
+tier = "S"
+priority = "P1"
+state = "reported"
+holder = "cto"
+branch = "wi/BUG-0001-onboarding-closeout"
+has_ui = false
+sensitive = false
+merge_scope = []
+created = "2026-12-01T20:57:30+08:00"
+updated = "2026-12-01T20:57:30+08:00"
+severity = "S2"
+escaped_from = ""
+
+[verifying]
+review = "pending"
+qa = "pending"
+security = "na"
+
+[rounds]
+rework = 0
+handoff = 0
+reopen = 0
+
+[blocked]
+reason = ""
+unblock_by = ""
+since = ""
+resume_to = ""
+
+[links]
+bugs = []
+debts = []
+adrs = []
+parent = "REQ-0001"
+
+[budget]
+tokens_used = 0
+tokens_limit = 2000000
++++
+
+## 状态历史
+
+| 时间 | 从 | 到 | 操作者 | 依据 |
+|---|---|---|---|---|
+| 2026-12-01T20:57:30+08:00 | — | reported | cto | 创建工作项 |
