@@ -1,0 +1,66 @@
+#!/bin/sh
+set -eu
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+KIT_CLI="$REPO_ROOT/.agent-team/kit/scripts/agentteam.py"
+
+if [ ! -f "$KIT_CLI" ]; then
+  echo "错误: 未找到 $KIT_CLI，请先运行 agentteam init" >&2
+  exit 2
+fi
+
+# 1. 密钥扫描（仅暂存区）
+python3 -B "$KIT_CLI" --repo "$REPO_ROOT" secrets --staged
+
+# 2. 单文件大小上限检查（team.toml git.max_file_kb）
+python3 -B - "$REPO_ROOT" <<'PY'
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+repo = Path(sys.argv[1])
+kit_scripts = repo / ".agent-team" / "kit" / "scripts"
+sys.path.insert(0, str(kit_scripts))
+from lib.glob_match import match_any
+
+team_file = repo / ".agent-team" / "team.toml"
+max_kb = 1024
+lfs_patterns = []
+if team_file.is_file():
+    with open(team_file, "rb") as f:
+        cfg = tomllib.load(f)
+    git_cfg = cfg.get("git", {})
+    max_kb = int(git_cfg.get("max_file_kb", 1024))
+    lfs_patterns = list(git_cfg.get("lfs_patterns", []))
+
+max_bytes = max_kb * 1024
+proc = subprocess.run(
+    ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR"],
+    cwd=str(repo),
+    text=True,
+    capture_output=True,
+    check=True,
+)
+oversized = []
+for rel in (ln.strip() for ln in proc.stdout.splitlines() if ln.strip()):
+    if lfs_patterns and match_any(rel, lfs_patterns):
+        continue
+    size_proc = subprocess.run(
+        ["git", "cat-file", "-s", f":{rel}"],
+        cwd=str(repo),
+        text=True,
+        capture_output=True,
+    )
+    if size_proc.returncode != 0:
+        continue
+    size_bytes = int(size_proc.stdout.strip())
+    if size_bytes > max_bytes:
+        oversized.append((rel, size_bytes / 1024.0))
+
+if oversized:
+    print(f"✗ 暂存区存在超过上限 ({max_kb} KB) 的文件:", file=sys.stderr)
+    for rel, kb in oversized:
+        print(f"  - {rel} ({kb:.1f} KB)", file=sys.stderr)
+    sys.exit(1)
+PY

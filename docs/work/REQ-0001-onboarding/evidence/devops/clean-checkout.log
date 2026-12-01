@@ -1,0 +1,51 @@
+$ git clone --no-hardlinks --single-branch --branch main . /var/folders/cd/m4x3jyb17552kpy8dpt8_q400000gn/T/agentteam-checkout-gwxwiynq/project
+Cloning into '/var/folders/cd/m4x3jyb17552kpy8dpt8_q400000gn/T/agentteam-checkout-gwxwiynq/project'...
+done.
+exit_code=0, expected=0
+
+$ git rev-parse --short HEAD
+4fb6c9a
+exit_code=0, expected=0
+
+$ git status --porcelain
+exit_code=0, expected=0
+
+受跟踪初始化路径（原样 main 检出）
+$ git ls-files -- .agent-team/team.toml .agent-team/role-scopes.toml .agent-team/kit .githooks .github/workflows/ci.yml .github/workflows/agent-guard.yml AGENTS.md docs/work/REQ-0001-onboarding/meta.toml
+exit_code=0, expected=0
+
+$ git config --local --get core.hooksPath
+exit_code=1, expected=1
+
+叠加初始化候选路径；使用共享工作区文件的只读副本，未复制其他角色制品。
++ .agent-team/team.toml
++ .agent-team/role-scopes.toml
++ .agent-team/kit
++ .githooks
++ .github/workflows/ci.yml
++ .github/workflows/agent-guard.yml
++ AGENTS.md
++ docs/work/REQ-0001-onboarding/meta.toml
+
+分支状态尚未同步
+$ git show-ref --verify refs/heads/agent-team/state
+fatal: 'refs/heads/agent-team/state' - not a valid ref
+exit_code=128, expected=128
+
+$ python3.11 -B .agent-team/kit/scripts/agentteam.py validate --all
+[REQ-0001-onboarding] 通过
+exit_code=0, expected=0
+
+仅从本机文件系统模拟工作流 fetch，无外部网络。
+$ git fetch origin refs/heads/agent-team/state:refs/heads/agent-team/state
+From /Users/guojiaqi/Documents/Guojiaqi/Project/agent-team/.
+ * [new branch]      agent-team/state -> agent-team/state
+exit_code=0, expected=0
+
+$ python3.11 -B .agent-team/kit/scripts/agentteam.py validate --all
+[REQ-0001-onboarding] 通过
+  ✓ status.md: 头部字段
+  ✓ status.md: 必需章节
+  ✓ ledger.md: 头部字段
+  ✓ ledger.md: 必需章节
+exit_code=0, expected=0

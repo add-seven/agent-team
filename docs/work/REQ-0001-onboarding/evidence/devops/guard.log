@@ -1,0 +1,46 @@
+$ git rev-parse --short HEAD
+4fb6c9a
+exit_code=0
+
+$ git rev-parse --short refs/remotes/origin/main
+fa912a9
+exit_code=0
+
+$ python3.11 -B .agent-team/kit/scripts/agentteam.py guard --range refs/remotes/origin/main..HEAD
+=== agentteam guard (refs/remotes/origin/main..HEAD) ===
+
+[1/3] 提交规范与写范围检查（共 2 个非 merge 提交）
+  提交 4f56305: ✗ 未通过
+    ✗ 写范围 (cto): 越界文件: scripts/local_dual_branch_trial.py, tests/test_local_dual_branch_trial.py
+  提交 a73b633: ✗ 未通过
+    ✗ 写范围 (cto): 越界文件: CHANGELOG.md, SKILL.md, VERSION, checklists/release.md, scripts/lib/board_data.py, tests/test_state_branch.py, tests/test_workflow_and_gates.py, workflows/flow-l.md, workflows/flow-m.md, workflows/flow-s.md, workflows/gates.md, workflows/git.md, workflows/memory.md, workflows/metrics.md, workflows/states.toml
+
+[2/3] 密钥扫描
+  ✓ 密钥扫描通过
+
+[3/3] 变更工作项制品校验
+  - 范围内未改动任何工作项
+exit_code=1
+
+$ python3.11 -B .agent-team/kit/scripts/agentteam.py guard --range refs/heads/main..HEAD
+=== agentteam guard (refs/heads/main..HEAD) ===
+
+[1/3] 提交规范与写范围检查（共 0 个非 merge 提交）
+
+[2/3] 密钥扫描
+  ✓ 密钥扫描通过
+
+[3/3] 变更工作项制品校验
+  - 范围内未改动任何工作项
+exit_code=0
+
+$ python3.11 -B .agent-team/kit/scripts/agentteam.py validate --all
+[REQ-0001-onboarding] 通过
+  ✓ status.md: 头部字段
+  ✓ status.md: 必需章节
+  ✓ ledger.md: 头部字段
+  ✓ ledger.md: 必需章节
+  ✓ test-report.md: 头部字段
+  ✓ test-report.md: 必需章节
+  ✓ test-report.md: 证据
+exit_code=0
