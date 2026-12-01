@@ -5,14 +5,14 @@ title = "修复已批准 onboarding 无法结项"
 slug = "onboarding-closeout"
 tier = "S"
 priority = "P1"
-state = "reported"
+state = "triaged"
 holder = "cto"
 branch = "wi/BUG-0001-onboarding-closeout"
 has_ui = false
 sensitive = false
 merge_scope = []
 created = "2026-12-01T20:57:30+08:00"
-updated = "2026-12-01T20:57:30+08:00"
+updated = "2026-12-01T21:00:12+08:00"
 severity = "S2"
 escaped_from = ""
 
@@ -48,3 +48,4 @@ tokens_limit = 2000000
 | 时间 | 从 | 到 | 操作者 | 依据 |
 |---|---|---|---|---|
 | 2026-12-01T20:57:30+08:00 | — | reported | cto | 创建工作项 |
+| 2026-12-01T21:00:12+08:00 | reported | triaged | cto | QA 独立复现 onb 已获批、候选已合入时仍无法结项，局部缺陷 S2/P1 |
