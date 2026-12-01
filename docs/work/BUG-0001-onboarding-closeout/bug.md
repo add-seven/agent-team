@@ -2,16 +2,16 @@
 work_item = "BUG-0001"
 artifact = "bug"
 author_role = "qa"
-status = "draft"
+status = "approved"
 round = 1
 inputs = []
 severity = "S2"
 priority = "P1"
-regression_test = ""
-regression_before_exit = 0
-regression_after_exit = 1
-escaped_from = ""
-verified_by = ""
+regression_test = "tests/test_onboarding_closeout.py"
+regression_before_exit = 1
+regression_after_exit = 0
+escaped_from = "none"
+verified_by = "qa"
 
 [[evidence]]
 cmd = "python3 -B .agent-team/kit/scripts/agentteam.py check REQ-0001 --to closed"
@@ -27,6 +27,11 @@ log = "evidence/qa/onboarding-closeout-repro.log"
 cmd = "git merge-base --is-ancestor 5190535546c4246f8f6d3e57beb1f4993d3b7e4c refs/remotes/origin/main"
 exit_code = 0
 log = "evidence/qa/req-0001-read-only.log"
+
+[[evidence]]
+cmd = "python3 -B .agent-team/kit/scripts/agentteam.py transition REQ-0001 closed --by cto --reason 'isolated QA final 2647934'"
+exit_code = 0
+log = "evidence/qa/onboarding-closeout-final-2647934.log"
 +++
 
 ## 现象
@@ -56,6 +61,7 @@ agent-team 0.5.0，行为基线 `07591afeb247c0f2dfa070bbbe0d14bc2b1a680b`。隔
 
 - [隔离仓库复验日志](evidence/qa/onboarding-closeout-repro.log)包含配置来源、构建测试状态的命令与退出码、模拟合入及失败输出。
 - [原工作项只读核对](evidence/qa/req-0001-read-only.log)记录 `onboarding=approved`、`blocked` 的状态历史，以及 PR #2 候选提交已包含在本地 `origin/main`。
+- [最终候选独立复验](evidence/qa/onboarding-closeout-final-2647934.log)记录候选 `2647934` 在隔离副本实际关闭原工作项快照，及待批、未合入和普通请求三个拒绝场景。共享状态分支前后一致。
 
 ## 根因
 
@@ -67,8 +73,10 @@ agent-team 0.5.0，行为基线 `07591afeb247c0f2dfa070bbbe0d14bc2b1a680b`。隔
 
 ## 回归测试
 
-<!-- 写明新增的自动化回归测试路径、修复前失败的日志路径（exit_code 非 0）与修复后通过的日志路径（exit_code 为 0），须与头部字段一致。 -->
+按 CTO 核实的开发回归记录回填 `tests/test_onboarding_closeout.py` 的修复前退出码 1、修复后退出码 0。[修复前](evidence/dev/regression-before.log) · [候选回归](evidence/dev/regression-reviewed.log)
+
+QA 已以正常 CLI 独立复验原缺陷和三项边界，4/4 通过。[独立 QA 报告](test-report.md)
 
 ## 漏在哪个环节
 
-<!-- 关闭前必填：分析该缺陷最初是在哪个角色/环节（pm / architect / ui / dev / reviewer / qa / security / devops / none）逃逸的，并写明需要回流到 DoR、检查清单或角色经验的具体改进项。 -->
+现有证据确认原 QA 在真实接入结项时发现缺陷，无法确定更早的漏失角色。回归覆盖采用「已批准且已合入可结项」，并分别检查待批、未合入和普通请求三项拒绝行为。

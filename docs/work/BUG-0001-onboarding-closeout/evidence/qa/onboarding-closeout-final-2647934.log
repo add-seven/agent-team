@@ -1,0 +1,576 @@
+BUG-0001 independent final QA, candidate 2647934c609fd8c35e99be1a012ec220fa99d144
+All CLI writes, synthetic gates and synthetic Git merges are confined to the isolated repository.
+[shared read-only] $ git rev-parse --path-format=absolute --git-common-dir
+/Users/guojiaqi/Documents/Guojiaqi/Project/agent-team/.git
+exit_code=0
+
+[isolated] $ git rev-parse --path-format=absolute --git-common-dir
+/private/var/folders/cd/m4x3jyb17552kpy8dpt8_q400000gn/T/agentteam-closeout-final-qa.hL2vUOmwsg/runtime/.git
+exit_code=0
+
+[shared read-only] $ git rev-parse refs/heads/agent-team/state
+796cab57b93c35514bef6f96a4e07773c587d838
+exit_code=0
+
+[isolated] $ git rev-parse refs/heads/agent-team/state
+796cab57b93c35514bef6f96a4e07773c587d838
+exit_code=0
+
+[isolated] $ git rev-parse HEAD
+2647934c609fd8c35e99be1a012ec220fa99d144
+exit_code=0
+
+[isolated] $ git rev-parse refs/remotes/origin/main
+07591afeb247c0f2dfa070bbbe0d14bc2b1a680b
+exit_code=0
+
+[isolated] $ git status --porcelain
+exit_code=0
+
+[isolated] $ python3 --version
+Python 3.13.0
+exit_code=0
+
+[isolated] $ git --version
+git version 2.50.1 (Apple Git-155)
+exit_code=0
+
+QA-1: real onboarding snapshot is approved and its candidate is included in the remote-tracking main.
+[isolated] $ git merge-base --is-ancestor 5190535546c4246f8f6d3e57beb1f4993d3b7e4c refs/remotes/origin/main
+exit_code=0
+
+[isolated] $ git show agent-team/state:work/REQ-0001-onboarding/gates/onboarding.md
++++
+work_item = "REQ-0001"
+artifact = "gate"
+author_role = "cto"
+gate = "onboarding"
+decision = "approved"
+approver = "用户（本会话）"
+quote = "批准"
+decided_at = "2026-12-01T20:53:20+08:00"
+artifacts = []
+status = "approved"
+round = 1
+inputs = []
++++
+
+## 结论摘要
+
+存量接入基线已随 GitHub PR #2 合入主干 `07591afeb247c0f2dfa070bbbe0d14bc2b1a680b`。请在对话中批准或驳回正式 onboarding。
+
+## 关键决策
+
+- 采用 agent-team 0.5.0 固定 Kit 和独立状态分支。Python CLI 无独立应用服务或测试账号，环境验证使用 Python、Git 和仓库测试命令。
+- `4f56305` 和 `a73b633` 已进入远端主干。当前新增存量豁免 0 项，派生高危 BUG 0 项。
+
+## 风险
+
+- PR #2 的 Guard 当时因上述两笔历史提交失败，实际合并仍然发生。该 PR 的合并记录不能作为 Guard 强制阻断的证据。
+- 安全扫描唯一全量命中为已复核的测试占位样本。SAST 和依赖审计未配置，本轮未执行。
+
+## 证据
+
+- 合并结果及候选一致性。远端主干与受审候选的 Git tree 相同，`git diff --exit-code HEAD origin/main` 退出 0。[PR #2](https://github.com/add-seven/agent-team/pull/2)
+- `doctor` 与 `validate REQ-0001` 退出 0。独立 QA 基线 46/46，PR 测试和合入后主干 CI 均通过。[主干 CI](https://github.com/add-seven/agent-team/actions/runs/46650032119)
+- PR Guard 退出 1，密钥扫描与制品校验通过。[PR Guard](https://github.com/add-seven/agent-team/actions/runs/46649447018)
+
+## 审批记录
+
+第 1 轮，待人工审批。
+- [2026-12-01T20:53:20+08:00] Round 1 | approved | 用户（本会话） | 批准
+exit_code=0
+
+[isolated] $ python3 -B .agent-team/kit/scripts/agentteam.py state show REQ-0001
++++
+id = "REQ-0001"
+type = "req"
+title = "已有项目接入 agent-team"
+slug = "onboarding"
+tier = "S"
+priority = "P0"
+state = "blocked"
+holder = "cto"
+branch = "wi/REQ-0001-onboarding"
+has_ui = false
+sensitive = false
+merge_scope = []
+created = "2026-12-01T19:44:44+08:00"
+updated = "2026-12-01T20:53:37+08:00"
+severity = ""
+escaped_from = ""
+
+[verifying]
+review = "pending"
+qa = "pending"
+security = "na"
+
+[rounds]
+rework = 0
+handoff = 0
+reopen = 0
+
+[blocked]
+reason = "agent-team 0.5.0 未配置 onboarding 已批准且已合入后的结项迁移，triaged -> closed 干跑退出 1。"
+unblock_by = "cto"
+since = "2026-12-01T20:53:37+08:00"
+resume_to = "triaged"
+
+[links]
+bugs = []
+debts = []
+adrs = []
+parent = ""
+
+[budget]
+tokens_used = 0
+tokens_limit = 2000000
++++
+
+## 状态历史
+
+| 时间 | 从 | 到 | 操作者 | 依据 |
+|---|---|---|---|---|
+| 2026-12-01T19:44:44+08:00 | — | triaged | cto | 创建工作项 |
+| 2026-12-01T19:51:20+08:00 | triaged | blocked | cto | 本地接入基线证据已齐，等待存量 Git 历史判定与初始化文件入库 |
+| 2026-12-01T20:51:23+08:00 | blocked | triaged | cto | 核实 GitHub PR #2 已合入 origin/main 07591af，初始化文件已入库，两笔历史提交均已进入主干，主干 CI 通过 |
+| 2026-12-01T20:53:37+08:00 | triaged | blocked | cto | onboarding 已获批且 PR #2 已合入，结项干跑被状态机拒绝 |
+exit_code=0
+
+[isolated] $ python3 -B .agent-team/kit/scripts/agentteam.py transition REQ-0001 resume --by cto --reason 'isolated QA final 2647934'
+REQ-0001: blocked -> triaged
+✓ 状态已更新为 triaged (agent-team/state:work/REQ-0001-onboarding/status.md)
+exit_code=0
+
+[isolated] $ python3 -B .agent-team/kit/scripts/agentteam.py state show REQ-0001
++++
+id = "REQ-0001"
+type = "req"
+title = "已有项目接入 agent-team"
+slug = "onboarding"
+tier = "S"
+priority = "P0"
+state = "triaged"
+holder = "cto"
+branch = "wi/REQ-0001-onboarding"
+has_ui = false
+sensitive = false
+merge_scope = []
+created = "2026-12-01T19:44:44+08:00"
+updated = "2026-12-01T21:12:58+08:00"
+severity = ""
+escaped_from = ""
+
+[verifying]
+review = "pending"
+qa = "pending"
+security = "na"
+
+[rounds]
+rework = 0
+handoff = 0
+reopen = 0
+
+[blocked]
+reason = ""
+unblock_by = ""
+since = ""
+resume_to = ""
+
+[links]
+bugs = []
+debts = []
+adrs = []
+parent = ""
+
+[budget]
+tokens_used = 0
+tokens_limit = 2000000
++++
+
+## 状态历史
+
+| 时间 | 从 | 到 | 操作者 | 依据 |
+|---|---|---|---|---|
+| 2026-12-01T19:44:44+08:00 | — | triaged | cto | 创建工作项 |
+| 2026-12-01T19:51:20+08:00 | triaged | blocked | cto | 本地接入基线证据已齐，等待存量 Git 历史判定与初始化文件入库 |
+| 2026-12-01T20:51:23+08:00 | blocked | triaged | cto | 核实 GitHub PR #2 已合入 origin/main 07591af，初始化文件已入库，两笔历史提交均已进入主干，主干 CI 通过 |
+| 2026-12-01T20:53:37+08:00 | triaged | blocked | cto | onboarding 已获批且 PR #2 已合入，结项干跑被状态机拒绝 |
+| 2026-12-01T21:12:58+08:00 | blocked | triaged | cto | isolated QA final 2647934 |
+exit_code=0
+
+[isolated] $ git rev-parse refs/heads/agent-team/state
+0321a0bafe53a9f519444dd0159d98f7751ad1c2
+exit_code=0
+
+[isolated] $ python3 -B .agent-team/kit/scripts/agentteam.py check REQ-0001 --to closed
+REQ-0001 (req/S) 当前状态: triaged
+
+-> closed [可执行]
+  ✓ onboarding_closeout: 5190535546c4 已进入 refs/remotes/origin/main
+  ✓ artifact_valid:ledger
+  ✓ findings_closed:blocker,major
+  ✓ findings_linked
+exit_code=0
+
+[isolated] $ python3 -B .agent-team/kit/scripts/agentteam.py transition REQ-0001 closed --by cto --reason 'isolated QA final 2647934' --dry-run
+REQ-0001: triaged -> closed
+  ✓ onboarding_closeout: 5190535546c4 已进入 refs/remotes/origin/main
+  ✓ artifact_valid:ledger
+  ✓ findings_closed:blocker,major
+  ✓ findings_linked
+✓ [dry-run] 检查通过，可迁移至 closed
+exit_code=0
+
+[isolated] $ git rev-parse refs/heads/agent-team/state
+0321a0bafe53a9f519444dd0159d98f7751ad1c2
+exit_code=0
+
+[isolated] $ python3 -B .agent-team/kit/scripts/agentteam.py transition REQ-0001 closed --by cto --reason 'isolated QA final 2647934'
+REQ-0001: triaged -> closed
+  ✓ onboarding_closeout: 5190535546c4 已进入 refs/remotes/origin/main
+  ✓ artifact_valid:ledger
+  ✓ findings_closed:blocker,major
+  ✓ findings_linked
+✓ 状态已更新为 closed (agent-team/state:work/REQ-0001-onboarding/status.md)
+exit_code=0
+
+[isolated] $ python3 -B .agent-team/kit/scripts/agentteam.py state show REQ-0001
++++
+id = "REQ-0001"
+type = "req"
+title = "已有项目接入 agent-team"
+slug = "onboarding"
+tier = "S"
+priority = "P0"
+state = "closed"
+holder = "none"
+branch = "wi/REQ-0001-onboarding"
+has_ui = false
+sensitive = false
+merge_scope = []
+created = "2026-12-01T19:44:44+08:00"
+updated = "2026-12-01T21:13:08+08:00"
+severity = ""
+escaped_from = ""
+
+[verifying]
+review = "pending"
+qa = "pending"
+security = "na"
+
+[rounds]
+rework = 0
+handoff = 0
+reopen = 0
+
+[blocked]
+reason = ""
+unblock_by = ""
+since = ""
+resume_to = ""
+
+[links]
+bugs = []
+debts = []
+adrs = []
+parent = ""
+
+[budget]
+tokens_used = 0
+tokens_limit = 2000000
++++
+
+## 状态历史
+
+| 时间 | 从 | 到 | 操作者 | 依据 |
+|---|---|---|---|---|
+| 2026-12-01T19:44:44+08:00 | — | triaged | cto | 创建工作项 |
+| 2026-12-01T19:51:20+08:00 | triaged | blocked | cto | 本地接入基线证据已齐，等待存量 Git 历史判定与初始化文件入库 |
+| 2026-12-01T20:51:23+08:00 | blocked | triaged | cto | 核实 GitHub PR #2 已合入 origin/main 07591af，初始化文件已入库，两笔历史提交均已进入主干，主干 CI 通过 |
+| 2026-12-01T20:53:37+08:00 | triaged | blocked | cto | onboarding 已获批且 PR #2 已合入，结项干跑被状态机拒绝 |
+| 2026-12-01T21:12:58+08:00 | blocked | triaged | cto | isolated QA final 2647934 |
+| 2026-12-01T21:13:08+08:00 | triaged | closed | cto | isolated QA final 2647934 |
+exit_code=0
+
+[isolated] $ python3 -B .agent-team/kit/scripts/agentteam.py board
+# 工作项看板
+
+> 生成时间：2026-12-01T21:13:12+08:00
+
+## 待我处理
+
+（暂无需要人类处理的事项）
+
+## 在途工作项
+
+### fixing
+
+| ID | 标题 | 类型 | 级别 | 优先级 | 持球 | 分支 | 更新时间 | 停留时长 |
+|---|---|---|---|---|---|---|---|---|
+| BUG-0001 | 修复已批准 onboarding 无法结项 | bug | S | P1 | dev | wi/BUG-0001-onboarding-closeout | 2026-12-01T21:00:14+08:00 | 0.2h |
+
+## WIP
+
+当前占槽在途：**1 / 3**（未开始 0 · 正在执行 1 · 已完成 1 · 非终态合计 1）
+
+## 最近关闭
+
+| ID | 标题 | 类型 | 级别 | 状态 | 更新时间 |
+|---|---|---|---|---|---|
+| REQ-0001 | 已有项目接入 agent-team | req | S | closed | 2026-12-01T21:13:08+08:00 |
+exit_code=0
+
+QA-1 passed: check and dry-run did not write state, and real transition in the copy closed the item.
+
+QA-2/3: isolate unavailable approval and unavailable merge with a synthetic onboarding item.
+[isolated] $ python3 -B .agent-team/kit/scripts/agentteam.py new req onboarding --title 'Synthetic onboarding' --tier S --priority P0 --no-ui --branch --json
+{
+  "id": "REQ-0002",
+  "dir": "docs/work/REQ-0002-onboarding",
+  "branch": "wi/REQ-0002-onboarding",
+  "files": [
+    "meta.toml",
+    "agent-team/state:work/REQ-0002-onboarding/status.md",
+    "agent-team/state:work/REQ-0002-onboarding/ledger.md"
+  ]
+}
+exit_code=0
+
+[isolated] $ git branch --show-current
+wi/REQ-0002-onboarding
+exit_code=0
+
+[isolated] $ git add -- docs/work/REQ-0002-onboarding/meta.toml
+exit_code=0
+
+[isolated] $ git commit -m 'test(fixture): record synthetic onboarding metadata' -m 'Work-Item: REQ-0002
+Role: cto'
+[wi/REQ-0002-onboarding 5d7ebf2] test(fixture): record synthetic onboarding metadata
+ 1 file changed, 7 insertions(+)
+ create mode 100644 docs/work/REQ-0002-onboarding/meta.toml
+exit_code=0
+
+[isolated] $ git rev-parse HEAD
+5d7ebf265a5003b472b38c4922f3104dbe4b7101
+exit_code=0
+
+[isolated] $ python3 -B .agent-team/kit/scripts/agentteam.py gate request REQ-0002 onboarding
+=== 闸门审批请求：已有项目接入完成 (onboarding) ===
+工作项: REQ-0002 (Synthetic onboarding)
+轮次: 1
+被审制品: 无
+接手验收: 无
+未关闭发现项: 0
+通道: chat — 请在对话中回复：批准/驳回 + 理由
+记录文件: agent-team/state:work/REQ-0002-onboarding/gates/onboarding.md
+exit_code=0
+
+[isolated] $ git switch -c qa-synthetic-main refs/remotes/origin/main
+branch 'qa-synthetic-main' set up to track 'origin/main'.
+Switched to a new branch 'qa-synthetic-main'
+exit_code=0
+
+[isolated] $ git merge --no-ff --no-edit wi/REQ-0002-onboarding
+Merge made by the 'ort' strategy.
+ .agent-team/kit/scripts/lib/state_cmd.py           | 106 ++++++-
+ .agent-team/kit/workflows/states.toml              |   8 +
+ docs/work/BUG-0001-onboarding-closeout/bug.md      |  74 +++++
+ .../evidence/dev/fixed-kit-reviewed.log            |  73 +++++
+ .../evidence/dev/regression-before.log             |  22 ++
+ .../evidence/dev/regression-review-before.log      |  48 ++++
+ .../evidence/dev/regression-reviewed.log           |  15 +
+ .../evidence/dev/unittest-reviewed.log             |   9 +
+ .../evidence/dev/worktree-mode.log                 |  38 +++
+ .../evidence/qa/onboarding-closeout-repro.log      | 167 +++++++++++
+ .../evidence/qa/onboarding-closeout-verify-r1.log  | 314 +++++++++++++++++++++
+ .../evidence/qa/req-0001-read-only.log             | 111 ++++++++
+ .../BUG-0001-onboarding-closeout/impl-notes.md     |  67 +++++
+ docs/work/BUG-0001-onboarding-closeout/meta.toml   |   7 +
+ docs/work/REQ-0002-onboarding/meta.toml            |   7 +
+ scripts/lib/state_cmd.py                           | 106 ++++++-
+ tests/test_onboarding_closeout.py                  |  97 +++++++
+ workflows/states.toml                              |   8 +
+ 18 files changed, 1275 insertions(+), 2 deletions(-)
+ create mode 100644 docs/work/BUG-0001-onboarding-closeout/bug.md
+ create mode 100644 docs/work/BUG-0001-onboarding-closeout/evidence/dev/fixed-kit-reviewed.log
+ create mode 100644 docs/work/BUG-0001-onboarding-closeout/evidence/dev/regression-before.log
+ create mode 100644 docs/work/BUG-0001-onboarding-closeout/evidence/dev/regression-review-before.log
+ create mode 100644 docs/work/BUG-0001-onboarding-closeout/evidence/dev/regression-reviewed.log
+ create mode 100644 docs/work/BUG-0001-onboarding-closeout/evidence/dev/unittest-reviewed.log
+ create mode 100644 docs/work/BUG-0001-onboarding-closeout/evidence/dev/worktree-mode.log
+ create mode 100644 docs/work/BUG-0001-onboarding-closeout/evidence/qa/onboarding-closeout-repro.log
+ create mode 100644 docs/work/BUG-0001-onboarding-closeout/evidence/qa/onboarding-closeout-verify-r1.log
+ create mode 100644 docs/work/BUG-0001-onboarding-closeout/evidence/qa/req-0001-read-only.log
+ create mode 100644 docs/work/BUG-0001-onboarding-closeout/impl-notes.md
+ create mode 100644 docs/work/BUG-0001-onboarding-closeout/meta.toml
+ create mode 100644 docs/work/REQ-0002-onboarding/meta.toml
+ create mode 100644 tests/test_onboarding_closeout.py
+exit_code=0
+
+[isolated] $ git rev-parse HEAD
+cd38e4fb35f4c408f77f9e4599672b922cba6963
+exit_code=0
+
+[isolated] $ git update-ref refs/remotes/origin/main cd38e4fb35f4c408f77f9e4599672b922cba6963 07591afeb247c0f2dfa070bbbe0d14bc2b1a680b
+exit_code=0
+
+[isolated] $ git merge-base --is-ancestor 5d7ebf265a5003b472b38c4922f3104dbe4b7101 refs/remotes/origin/main
+exit_code=0
+
+[isolated] $ git show agent-team/state:work/REQ-0002-onboarding/gates/onboarding.md
++++
+work_item = "REQ-0002"
+artifact = "gate"
+author_role = "cto"
+gate = "onboarding"
+decision = "pending"
+approver = ""
+quote = ""
+decided_at = ""
+artifacts = []
+status = "in_review"
+round = 1
+inputs = []
++++
+
+## 结论摘要
+
+<!-- 一段话交代：本次请求通过哪道闸门、工作项当前进展、是否全部满足前置校验与下游接手验收，以及需要人类做什么（chat 闸门：在对话中回复「批准/驳回 + 理由」；platform 闸门：前往代码托管平台亲自批准 PR 或触发生产部署）。 -->
+
+## 关键决策
+
+<!-- 提炼本次制品中最需要人类拍板的 2–5 个核心决策点（如范围取舍、架构选型、交互方案、权限或发布策略），附推荐选项。 -->
+
+## 风险
+
+<!-- 列出已知风险、未覆盖范围、被 deferred 的发现项及缓解措施；若存在争议或评审会分歧，附上各角色立场链接。 -->
+
+## 证据
+
+<!-- 列出被审批制品版本链接、下游接手记录（handoff/*）结论、CI / 测试 / 安全扫描证据路径与 `agentteam validate` 结果。 -->
+
+## 审批记录
+
+<!-- 由 `agentteam gate record` 写入后同步摘要：审批人、决定（approved / rejected）、时间与原话引用；如驳回，注明返工要求。 -->
+exit_code=0
+
+[isolated] $ git rev-parse refs/heads/agent-team/state
+e81ea3368802db6b0bd592e7b3f265810e30c188
+exit_code=0
+
+[isolated] $ python3 -B .agent-team/kit/scripts/agentteam.py check REQ-0002 --to closed
+REQ-0002 (req/S) 当前状态: triaged
+
+-> closed [未满足]
+  ✗ onboarding_closeout: onboarding 闸门须已批准
+  ✓ artifact_valid:ledger
+  ✓ findings_closed:blocker,major
+  ✓ findings_linked
+exit_code=1
+
+[isolated] $ python3 -B .agent-team/kit/scripts/agentteam.py transition REQ-0002 closed --by cto --reason 'isolated QA final 2647934' --dry-run
+REQ-0002: triaged -> closed
+  ✗ onboarding_closeout: onboarding 闸门须已批准
+  ✓ artifact_valid:ledger
+  ✓ findings_closed:blocker,major
+  ✓ findings_linked
+✗ 前置检查未通过，未写入 status.md
+exit_code=1
+
+[isolated] $ git rev-parse refs/heads/agent-team/state
+e81ea3368802db6b0bd592e7b3f265810e30c188
+exit_code=0
+
+QA-2 passed: pending gate rejected with synthetic candidate already included in the copy's main.
+
+[isolated] $ git update-ref refs/remotes/origin/main 07591afeb247c0f2dfa070bbbe0d14bc2b1a680b cd38e4fb35f4c408f77f9e4599672b922cba6963
+exit_code=0
+
+[isolated] $ git merge-base --is-ancestor 5d7ebf265a5003b472b38c4922f3104dbe4b7101 refs/remotes/origin/main
+exit_code=1
+
+[isolated] $ git switch wi/REQ-0002-onboarding
+Switched to branch 'wi/REQ-0002-onboarding'
+exit_code=0
+
+[isolated] $ python3 -B .agent-team/kit/scripts/agentteam.py gate record REQ-0002 onboarding --decision approved --approver 'QA synthetic human' --quote 'Synthetic approval for test only'
+✓ 已记录闸门 onboarding 决定: approved（审批人: QA synthetic human，位置: agent-team/state:work/REQ-0002-onboarding/gates/onboarding.md）
+exit_code=0
+
+[isolated] $ git rev-parse refs/heads/agent-team/state
+8a550e763b61e1177fd9d07840b28b36fb7ca255
+exit_code=0
+
+[isolated] $ python3 -B .agent-team/kit/scripts/agentteam.py check REQ-0002 --to closed
+REQ-0002 (req/S) 当前状态: triaged
+
+-> closed [未满足]
+  ✗ onboarding_closeout: onboarding 工作分支尚未合入目标主干: refs/remotes/origin/main
+  ✓ artifact_valid:ledger
+  ✓ findings_closed:blocker,major
+  ✓ findings_linked
+exit_code=1
+
+[isolated] $ python3 -B .agent-team/kit/scripts/agentteam.py transition REQ-0002 closed --by cto --reason 'isolated QA final 2647934' --dry-run
+REQ-0002: triaged -> closed
+  ✗ onboarding_closeout: onboarding 工作分支尚未合入目标主干: refs/remotes/origin/main
+  ✓ artifact_valid:ledger
+  ✓ findings_closed:blocker,major
+  ✓ findings_linked
+✗ 前置检查未通过，未写入 status.md
+exit_code=1
+
+[isolated] $ git rev-parse refs/heads/agent-team/state
+8a550e763b61e1177fd9d07840b28b36fb7ca255
+exit_code=0
+
+QA-3 passed: approved but unmerged synthetic candidate rejected without a state write.
+
+QA-4: ordinary S/P0 request uses its existing non-onboarding workflow.
+[isolated] $ python3 -B .agent-team/kit/scripts/agentteam.py new req ordinary-qa-fixture --title 'Ordinary request' --tier S --priority P0 --no-ui --json
+{
+  "id": "REQ-0003",
+  "dir": "docs/work/REQ-0003-ordinary-qa-fixture",
+  "branch": "",
+  "files": [
+    "meta.toml",
+    "agent-team/state:work/REQ-0003-ordinary-qa-fixture/status.md",
+    "agent-team/state:work/REQ-0003-ordinary-qa-fixture/ledger.md"
+  ]
+}
+exit_code=0
+
+[isolated] $ git rev-parse refs/heads/agent-team/state
+f5435d9d86e346c9a29ff6de6bf3bf58e7d79adb
+exit_code=0
+
+[isolated] $ python3 -B .agent-team/kit/scripts/agentteam.py check REQ-0003 --to closed
+REQ-0003 (req/S) 当前状态: triaged
+
+-> closed [未满足]
+  ✗ onboarding_closeout: 仅适用存量项目的 S/P0 无 UI onboarding 工作项
+  ✓ artifact_valid:ledger
+  ✓ findings_closed:blocker,major
+  ✓ findings_linked
+exit_code=1
+
+[isolated] $ python3 -B .agent-team/kit/scripts/agentteam.py transition REQ-0003 closed --by cto --reason 'isolated QA final 2647934' --dry-run
+REQ-0003: triaged -> closed
+  ✗ onboarding_closeout: 仅适用存量项目的 S/P0 无 UI onboarding 工作项
+  ✓ artifact_valid:ledger
+  ✓ findings_closed:blocker,major
+  ✓ findings_linked
+✗ 前置检查未通过，未写入 status.md
+exit_code=1
+
+[isolated] $ git rev-parse refs/heads/agent-team/state
+f5435d9d86e346c9a29ff6de6bf3bf58e7d79adb
+exit_code=0
+
+QA-4 passed: ordinary request could not close directly.
+[shared read-only] $ git rev-parse refs/heads/agent-team/state
+796cab57b93c35514bef6f96a4e07773c587d838
+exit_code=0
+
+PASS: 4/4 scenarios. Shared state SHA unchanged.
