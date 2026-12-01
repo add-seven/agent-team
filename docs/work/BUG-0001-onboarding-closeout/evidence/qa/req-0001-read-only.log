@@ -109,4 +109,3 @@ tokens_limit = 2000000
 | 2026-12-01T20:53:37+08:00 | triaged | blocked | cto | onboarding 已获批且 PR #2 已合入，结项干跑被状态机拒绝 |
 
 exit_code=0
-
