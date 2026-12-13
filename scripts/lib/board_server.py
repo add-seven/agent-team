@@ -14,6 +14,8 @@ from typing import Any, Callable
 from urllib.parse import unquote, urlparse
 
 from .board_data import _collect_latest_sources, build_board_snapshot, build_item_detail
+from .board_index import BoardIndex
+from .board_receiver import is_local_delivery
 from .context import AppContext, UsageError
 from .git_utils import GitError, list_dirty_work_files
 from .state_cmd import cmd_check, cmd_transition
@@ -116,6 +118,7 @@ def create_board_server(
     """创建本地看板 HTTP 服务器与会话随机 CSRF Token（便于测试与 serve_board 复用）。"""
     token = secrets.token_urlsafe(24)
     write_lock = threading.Lock()
+    index = BoardIndex()
     kit_root = ctx.kit_root
     repo_root = ctx.repo_root
     ui_root = _ui_dir(ctx)
@@ -225,7 +228,7 @@ def create_board_server(
 
             if path == "/api/board":
                 try:
-                    snap = build_board_snapshot(_fresh_ctx(), include_checks=True)
+                    snap = index.read(_fresh_ctx(), build_board_snapshot)
                     self._send_json(HTTPStatus.OK, snap)
                 except Exception as exc:
                     self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc)})
@@ -237,7 +240,27 @@ def create_board_server(
                     self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "非法工作项 ID"})
                     return
                 try:
-                    detail = build_item_detail(_fresh_ctx(), work_id)
+                    fresh = _fresh_ctx()
+                    detail = None
+                    if is_local_delivery(fresh):
+                        snap = index.read(fresh, build_board_snapshot)
+                        row = next((item for item in snap["pipeline"]["items"] if item["id"] == work_id), None)
+                        fidelity = snap["meta"]["status_index"]
+                        if fidelity["stale"] and row is None:
+                            self._send_json(HTTPStatus.SERVICE_UNAVAILABLE,
+                                            {"ok": False, "error": "接收仓不可读，且上次快照没有这一项"})
+                            return
+                        if row is not None and (row.get("formal_state") or fidelity["stale"]):
+                            detail = {**row, "validation": [], "dirty_work_files": snap["meta"]["dirty_work_files"],
+                                      "status_index": fidelity}
+                    if detail is None:
+                        detail = build_item_detail(fresh, work_id)
+                        if detail is not None and fresh.state_mode == "branch":
+                            detail["execution"] = index.execution_for(fresh, work_id)
+                        # A fresh bare checkout's unverified closed row cannot outrun the indexed authority view.
+                        if detail is not None and is_local_delivery(fresh) and detail["state"] == "closed":
+                            detail.update(state="closeout_unverified", state_label="待核实结项", bucket="in_progress",
+                                          formal_state="unverified", can_mutate=False)
                     if detail is None:
                         self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": f"未找到工作项 {work_id}"})
                         return

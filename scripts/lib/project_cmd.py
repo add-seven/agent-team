@@ -500,6 +500,22 @@ def cmd_board(ctx: AppContext, args: Any) -> int:
     from .board_data import build_board_snapshot
     from .board_server import serve_board, write_static_html
 
+    if getattr(args, "projects", False):
+        from .board_index import indexed_projects
+        if getattr(args, "serve", False) or getattr(args, "write", False) or getattr(args, "html", None) is not None:
+            raise UsageError("--projects 不可与 --serve、--write 或 --html 同用")
+        rows = indexed_projects()
+        lines = ["本机看板索引：仅汇总已加载项目，以下时间为各项目最近一次成功核实。"]
+        for row in rows:
+            counts = row["buckets"]
+            lines.append(f"- {row['project_name']}：待办 {counts.get('todo', 0)}，"
+                         f"进行中 {counts.get('in_progress', 0)}，已完成 {counts.get('done', 0)}；"
+                         f"核实 {row['last_successful_source_check_at'] or '尚未核实'}")
+        if not rows:
+            lines.append("尚无索引；先打开相应项目的网页版看板。")
+        ctx.emit("\n".join(lines), {"projects": rows})
+        return 0
+
     board_cfg = ctx.team.get("board", {})
 
     if getattr(args, "serve", False):

@@ -12,6 +12,7 @@ _SCRIPT_DIR = Path(__file__).resolve().parent
 if str(_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_DIR))
 
+from lib.board_index import RUN_STATES, cmd_board_event
 from lib.context import AppContext, UsageError, resolve_repo_root
 from lib.execution_gates import cmd_verify_merge, cmd_verify_release
 from lib.git_utils import GitError
@@ -216,11 +217,19 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="PATH",
         help="导出自包含单文件 HTML 看板（不指定路径时写入 team.toml [board].html_output 或 docs/work/BOARD.html）",
     )
+    p_brd.add_argument("--projects", action="store_true", help="只读汇总已建立本地索引的项目，附上次核实时间")
     p_brd.add_argument("--serve", action="store_true", help="启动本地交互式进度看板 Web 服务（纯标准库）")
     p_brd.add_argument("--host", default="127.0.0.1", help="--serve 监听地址（默认 127.0.0.1）")
     p_brd.add_argument("--port", type=int, default=8765, help="--serve 监听端口（默认 8765，0 为随机端口）")
     p_brd.add_argument("--no-open", action="store_true", help="--serve 启动时不自动打开浏览器")
     p_brd.set_defaults(func=cmd_board)
+
+    p_board_event = sub.add_parser("board-event", help="登记本机测试执行状态（不改变工作项状态或门禁）")
+    _add_common_flags(p_board_event)
+    p_board_event.add_argument("--work-item", required=True)
+    p_board_event.add_argument("--run-id", required=True, help="此次测试唯一 ID；重试请使用新的 ID")
+    p_board_event.add_argument("--execution-state", choices=sorted(RUN_STATES), required=True)
+    p_board_event.set_defaults(func=cmd_board_event)
 
     # ledger
     p_led = sub.add_parser("ledger", help="生成工作项运行台账统计")

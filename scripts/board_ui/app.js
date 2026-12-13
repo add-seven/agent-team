@@ -15,6 +15,10 @@
     drawerDetail: null,
     modalOpen: false,
     pollTimer: null,
+    boardRefresh: null,
+    boardFingerprint: null,
+    drawerReadId: 0,
+    drawerCheckedAt: 0,
   };
 
   const STAGE_COLORS = [
@@ -133,36 +137,132 @@
     }
   }
 
-  async function refreshBoard(silent = false) {
+  function boardFingerprint(snapshot) {
+    const { generated_at: _generatedAt, ...boardData } = snapshot;
+    if (boardData.meta?.status_index) {
+      const {
+        source_checked_at: _sourceCheckedAt,
+        last_successful_source_check_at: _lastSuccessfulSourceCheckAt,
+        ...statusIndex
+      } = boardData.meta.status_index;
+      boardData.meta = { ...boardData.meta, status_index: statusIndex };
+    }
+    return JSON.stringify(boardData);
+  }
+
+  function statusFreshness(meta) {
+    const index = meta.status_index;
+    if (!index) return "";
+    const verified = index.last_successful_source_check_at;
+    const last = verified ? `上次核实: ${verified}` : "尚未核实";
+    return index.stale ? ` · ⚠ 数据源暂未核实（${last}）` : ` · ${last}`;
+  }
+
+  // Automatic polls and manual refreshes share one read. A successful
+  // mutation must instead wait for a read that started after its response.
+  async function refreshBoard(silent = false, afterMutation = false) {
     if (!IS_SERVE) {
       if (!state.snapshot) state.snapshot = loadEmbeddedSnapshot();
       renderAll();
       return;
     }
-    try {
-      state.snapshot = await apiGet("/api/board");
-      renderAll();
-      if (state.drawerItemId) {
-        await loadDrawerDetail(state.drawerItemId, true);
-      }
-      if (!silent) showToast("✓ 看板数据已刷新");
-    } catch (err) {
-      if (!silent) showToast(`刷新失败: ${err.message}`);
+
+    if (afterMutation && state.boardRefresh) await state.boardRefresh.promise;
+    if (state.boardRefresh) {
+      if (!silent) state.boardRefresh.notify = true;
+      return state.boardRefresh.promise;
     }
+
+    const flight = { notify: !silent, promise: null };
+    state.boardRefresh = flight;
+    flight.promise = (async () => {
+      try {
+        const snapshot = await apiGet("/api/board");
+        // Source-check timestamps affect the header, not the board rows.
+        const fingerprint = boardFingerprint(snapshot);
+        const changed = state.boardFingerprint !== fingerprint;
+        state.snapshot = snapshot;
+        if (changed) {
+          renderAll();
+          state.boardFingerprint = fingerprint;
+        } else {
+          renderHeader();
+        }
+
+        // Some detail-only validation is not part of the board snapshot.
+        // Recheck it periodically even when rows are unchanged.
+        if (state.drawerItemId && state.drawerDetail?.id === state.drawerItemId &&
+            !document.getElementById("drawerOverlay").classList.contains("hidden") &&
+            (changed || flight.notify || afterMutation ||
+            Date.now() - state.drawerCheckedAt >= 60000)) {
+          await loadDrawerDetail(state.drawerItemId, true);
+        }
+        if (flight.notify) showToast("✓ 看板数据已刷新");
+      } catch (err) {
+        if (flight.notify) showToast(`刷新失败: ${err.message}`);
+      } finally {
+        state.boardRefresh = null;
+      }
+    })();
+    return flight.promise;
+  }
+
+  function boardRow(workId) {
+    return state.snapshot?.pipeline?.items?.find((item) => item.id === workId) || null;
+  }
+
+  // A board row may lack detail-only validation, so never render its
+  // missing sections as empty or enable actions using the partial summary.
+  function renderDrawerPreview(workId, summary, error = "") {
+    document.getElementById("drawerContent").innerHTML = `
+      <div class="drawer-header">
+        <div>
+          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;">
+            <span class="mono" style="font-weight:700;font-size:14px;color:var(--primary)">${esc(workId)}</span>
+            ${summary?.state ? `<span class="badge badge-info mono">${esc(summary.state)}</span>` : ""}
+            ${summary ? executionBadge(summary) : ""}
+          </div>
+          <h2 class="drawer-title">${esc(summary?.title || workId)}</h2>
+          ${summary?.holder ? `<div class="muted-text mono">持球: ${esc(summary.holder)}</div>` : ""}
+        </div>
+        <button class="btn btn-sm" id="closeDrawerBtn" aria-label="关闭详情">✕</button>
+      </div>
+      <div class="drawer-section">
+        ${error
+          ? `<div class="alert-box warn" role="alert">详情加载失败${summary ? "，当前仅显示看板摘要" : ""}：${esc(error)}</div>
+             <button class="btn btn-sm" data-act="open-drawer" data-id="${esc(workId)}">重试</button>`
+          : `<div class="alert-box" role="status">正在加载完整详情…</div>`}
+      </div>`;
+    document.getElementById("closeDrawerBtn").addEventListener("click", closeDrawer);
   }
 
   async function loadDrawerDetail(workId, keepOpen = false) {
     state.drawerItemId = workId;
+    const readId = ++state.drawerReadId;
     if (IS_SERVE) {
+      const summary = boardRow(workId);
+      if (!keepOpen) {
+        state.drawerDetail = null;
+        renderDrawerPreview(workId, summary);
+        document.getElementById("drawerOverlay").classList.remove("hidden");
+      }
       try {
-        state.drawerDetail = await apiGet(`/api/items/${encodeURIComponent(workId)}`);
+        const detail = await apiGet(`/api/items/${encodeURIComponent(workId)}`);
+        if (readId !== state.drawerReadId || state.drawerItemId !== workId) return;
+        state.drawerDetail = detail;
+        state.drawerCheckedAt = Date.now();
       } catch (err) {
-        showToast(`加载详情失败: ${err.message}`);
+        if (readId !== state.drawerReadId || state.drawerItemId !== workId) return;
+        const error = err.message || "请求失败";
+        if (keepOpen && state.drawerDetail?.id === workId) {
+          showToast(`更新详情失败，保留上次读取：${error}`);
+        } else {
+          renderDrawerPreview(workId, boardRow(workId) || summary, error);
+        }
         return;
       }
     } else {
-      const items = (state.snapshot && state.snapshot.pipeline && state.snapshot.pipeline.items) || [];
-      state.drawerDetail = items.find((i) => i.id === workId) || null;
+      state.drawerDetail = boardRow(workId);
     }
     if (state.drawerDetail) {
       renderDrawer();
@@ -175,6 +275,7 @@
   function closeDrawer() {
     state.drawerItemId = null;
     state.drawerDetail = null;
+    state.drawerReadId += 1;
     document.getElementById("drawerOverlay").classList.add("hidden");
   }
 
@@ -205,9 +306,9 @@
       modeBadge.className = "badge badge-warn";
     }
     const stateInfo = meta.state_mode === "branch"
-      ? `独立状态分支: ${meta.state_branch || "agent-team/state"}（全局唯一真相，不受切分支影响）`
+      ? `独立状态分支: ${meta.state_branch || "agent-team/state"}`
       : `worktree 兼容模式（跨全部本地分支聚合）`;
-    document.getElementById("updatedSub").textContent = `快照时间: ${snap.generated_at || "—"} · ${stateInfo}`;
+    document.getElementById("updatedSub").textContent = `快照时间: ${snap.generated_at || "—"} · ${stateInfo}${statusFreshness(meta)}`;
 
     const dirty = meta.dirty_work_files || [];
     const dirtyBtn = document.getElementById("dirtyFilesBtn");
@@ -430,6 +531,21 @@
     });
   }
 
+  function executionBadge(it) {
+    const execution = it.execution;
+    let label, style;
+    switch (execution?.state) {
+      case "running": label = "测试运行中"; style = "info"; break;
+      case "passed": label = "测试通过"; style = "ok"; break;
+      case "failed": label = "测试失败"; style = "danger"; break;
+      default: return "";
+    }
+    const time = typeof execution.updated_at === "string" ? execution.updated_at : "";
+    const run = !it.masked && typeof execution.run_id === "string" ? execution.run_id : "";
+    const hint = ["运行器记录，不代表正式验收", time ? `更新时间: ${time}` : "", run ? `运行: ${run}` : ""].filter(Boolean).join(" · ");
+    return `<span class="badge badge-${style}" title="${esc(hint)}">最近执行：${label}</span>`;
+  }
+
   function renderCard(it) {
     const pct = Math.min(100, Math.round((it.budget && it.budget.percent) || 0));
     const tokCls = it.budget && it.budget.exceeded ? "danger" : (it.budget && it.budget.warning ? "warn" : "");
@@ -468,6 +584,7 @@
             <span class="pill">${esc(it.tier)}</span>
             <span class="pill ${it.priority === "P0" ? "pill-danger" : ""}">${esc(it.priority)}</span>
             ${it.has_ui ? `<span class="pill pill-info">UI</span>` : ""}
+            ${executionBadge(it)}
             ${it.sensitive ? `<span class="pill pill-danger">Sec</span>` : ""}
           </div>
         </div>
@@ -973,6 +1090,7 @@
             <span class="badge ${bm.cls}">${esc(bm.label.split("（")[0])}</span>
             <span class="badge">${esc(it.type.toUpperCase())} · ${esc(it.tier)} 级 · ${esc(it.priority)}</span>
             <span class="badge badge-info mono">${esc(it.state)}</span>
+            ${executionBadge(it)}
             ${it.sensitive ? `<span class="badge badge-danger">Sensitive</span>` : ""}
             ${it.masked ? `<span class="badge badge-warn">已脱敏</span>` : ""}
           </div>
@@ -1159,7 +1277,7 @@
         return;
       }
       closeModal();
-      await refreshBoard(true);
+      await refreshBoard(true, true);
       const newId = res.data.data && res.data.data.id;
       showToast(`✓ 已创建 ${newId || "新工作项"}（仅写入本地工作区，未自动 commit）`);
       if (newId) await loadDrawerDetail(newId);
@@ -1223,7 +1341,7 @@
         return;
       }
       closeModal();
-      await refreshBoard(true);
+      await refreshBoard(true, true);
       showToast(`✓ 已记录闸门 ${workId}/${gateId}（未自动 git commit）`);
     });
   }
@@ -1297,7 +1415,7 @@
         return;
       }
       closeModal();
-      await refreshBoard(true);
+      await refreshBoard(true, true);
       showToast(`✓ ${workId} 已迁移至 ${res.data.data && res.data.data.to ? res.data.data.to : fd.get("to")}（未自动 git commit）`);
     });
   }
@@ -1330,7 +1448,7 @@
         showToast(`✗ 发起闸门失败：\n${res.data.output || res.data.error}`, 5000);
         return;
       }
-      await refreshBoard(true);
+      await refreshBoard(true, true);
       showToast(`✓ 已生成 gates/${target.dataset.gate}.md（未自动 git commit）`);
       return;
     }
