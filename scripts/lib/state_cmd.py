@@ -721,6 +721,8 @@ def cmd_transition(ctx: AppContext, args: Any) -> int:
             f"{args.reason}\n\nWork-Item: {wid}\nRole: {args.by}"
         )
         saved_loc = ctx.state_store.save_status(wid, dir_name, next_status, new_body, commit_msg)
+        from .board_index import record_committed_transition
+        record_committed_transition(ctx, wid, actual_to, now)
         lines.append(f"✓ 状态已更新为 {actual_to} ({saved_loc})")
     else:
         lines.append(f"✓ [dry-run] 检查通过，可迁移至 {actual_to}")

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 from contextlib import contextmanager
 from pathlib import Path
@@ -462,6 +463,34 @@ class BranchStateStore(BaseStateStore):
             ).stdout.decode("ascii").strip()
             run_git(["update-ref", self.ref, commit_oid, parent], cwd=self.repo_root, check=True)
             return commit_oid
+
+    def read_work_item_files(self, work_id: str) -> tuple[str, dict[str, str]] | None:
+        """Read one canonical work item at a pinned commit, without opening sibling blobs."""
+        if not re.fullmatch(r"(?:REQ|BUG|DEBT|INC)-[0-9]{4}", work_id):
+            return None
+        commit = self.head_commit()
+        if not commit:
+            return None
+        root = _run_git_bytes(["ls-tree", "-z", "--name-only", f"{commit}:work"],
+                              cwd=self.repo_root, check=False)
+        if root.returncode:
+            return None
+        names = root.stdout.decode("utf-8", errors="replace").split("\x00")
+        prefix = work_id + "-"
+        matches = [name for name in names if name == work_id or name.startswith(prefix)]
+        if len(matches) != 1:
+            return None  # Preserve existing fallback for noncanonical or ambiguous history.
+        directory = matches[0]
+        path = f"work/{directory}"
+        tree = _run_git_bytes(["ls-tree", "-r", "-z", f"{commit}:{path}"],
+                              cwd=self.repo_root, check=False)
+        if tree.returncode:
+            return None
+        entries = _parse_ls_tree_z(tree.stdout)
+        if "status.md" not in entries:
+            return None
+        blobs = _batch_cat_blobs(self.repo_root, [oid for _, oid in entries.values()])
+        return directory, {name: blobs[oid] for name, (_, oid) in entries.items() if oid in blobs}
 
     def read_raw_file(self, dir_name: str, rel_file: str) -> str | None:
         commit = self.head_commit()

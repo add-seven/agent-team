@@ -169,6 +169,8 @@ agentteam --repo "$release_checkout" verify-release \
 agentteam board [--write] [--json]
 agentteam board --html [PATH]
 agentteam board --serve [--host 127.0.0.1] [--port 8765] [--no-open]
+agentteam board --projects [--json]
+agentteam board-event --work-item ID --run-id RUN --execution-state running|passed|failed
 ```
 - 收集工作区 `docs/work/*/status.md` 与所有本地 `wi/*`、`hotfix/*` 分支上的工作项制品、接手验收、闸门与发现项，同一 ID 取 `updated` 最新的一份。
 - 默认输出 Markdown（`--write` 写入 `[board].output`；`--json` 输出完整 5 模块结构并兼容原有 `wip/action_needed/active/closed` 字段）：
@@ -178,6 +180,9 @@ agentteam board --serve [--host 127.0.0.1] [--port 8765] [--no-open]
   4. 最近关闭
 - `--html [PATH]`：生成零依赖、可离线打开的单文件只读 HTML 进度看板（默认路径取 `[board].html_output` 或 `docs/work/BOARD.html`），内含 5 大模块（治理总览、待我处理、三态/流水线双视图看板 + 全局待办清单、单工作项钻取详情抽屉、团队健康度量与 9 角色矩阵），并提供一键复制 `agentteam` CLI 命令。
 - `--serve`：基于 Python 标准库启动本地交互式看板 Web 服务（默认仅绑定 `127.0.0.1` + 会话随机 CSRF Token + Origin 校验）。除实时自动刷新观测外，支持受契约约束的半交互式操作（审批/驳回 `chat` 闸门、确认后录入 `platform` 闸门、新建/分诊工作项、状态迁移/阻塞/解除阻塞、按需运行 `validate`/`check`）；**绝不自动 `git commit` 或 `git push`**，且对非当前 worktree 分支的工作项仅允许只读查看。
+- 分支模式的网页版看板本机会建立可重建的 SQLite 索引（默认 `~/.local/state/agent-team/dashboard-v1.sqlite3`；可用 `AGENTTEAM_DASHBOARD_DB` 指定隔离路径）。无变更刷新只核对状态引用，复用索引；初次构建或来源变化才读取制品。工单更新时间与最近一次核实来源的时间分开。配置的本地接收仓不可读时，保留最后核实的快照并标记过期；没有快照时不冒充实时。交付回执单独出现不等于结项。主线不安装接收仓；本地交付模式仅使用已安装 Kit 的受信配置适配器，不支持无适配器时以工作区替代正式接收仓。
+- `--projects`：读取同一索引中已加载项目的快照与最近核实时间，不扫描或发现其他仓库，不承诺未打开项目的实时进展。兼容工作树模式和静态 HTML 的行为不变。外部测试运行器可使用 `board-event` 显式接入；遗留运行器不会自动报送，不能从工单状态推断执行结果。
+- 接入时，在实际测试开始前登记同一运行 ID 的 `running`，测试命令返回后按退出码登记 `passed` 或 `failed`。重复同一阶段是幂等的；结束结果不可改写，重试用新 ID。最新开始的运行优先，旧运行晚结束不会抢占。记录仅供本机看板，不代表独立 QA 签核、合入或结项；不用在运行 ID 中放入凭证或私人数据。请使用与看板相同的 `--repo` 及数据库路径。
 - `hide_security_details = true` 时，带 `sensitive = true` 的 bug 标题替换为"安全问题（严重级）"，并自动脱敏相关详情、闸门摘要与发现项。
 
 ### ledger

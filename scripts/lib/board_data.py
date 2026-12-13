@@ -410,6 +410,58 @@ def _extract_ac_and_tasks(
     return ac_list, design_tasks
 
 
+def _canonical_state_record(ctx: AppContext, dir_name: str, overlay: dict[str, str],
+                            local_branches: set[str], artifact_files) -> dict[str, Any] | None:
+    raw_st = overlay.get("status.md")
+    if raw_st is None:
+        return None
+    try:
+        sdata, body = parse_front_matter(raw_st)
+    except FrontMatterError:
+        return None
+    wid = str(sdata.get("id", "")).strip()
+    if not wid:
+        return None
+    wdir = ctx.find_work_dir_optional(wid)
+    art_source = "worktree" if wdir is not None else ""
+    bfiles = []
+    if wdir is None:
+        wi_br = str(sdata.get("branch", "")).strip()
+        base_branch = str(ctx.team.get("git", {}).get("base_branch", "main")).strip()
+        if wi_br and wi_br in local_branches:
+            art_source = wi_br
+        elif base_branch and base_branch in local_branches:
+            art_source = base_branch
+        if art_source:
+            bfiles = artifact_files(art_source)
+    src = _WorkItemSource(ctx.repo_root, art_source, f"docs/work/{dir_name}", work_dir=wdir,
+                          branch_files=bfiles, state_overlay=overlay)
+    return {"id": wid, "dir_name": dir_name, "data": sdata, "body": body, "source_obj": src,
+            "source": ctx.state_branch, "updated": str(sdata.get("updated", "")).strip(),
+            "in_worktree": wdir is not None, "can_mutate": True, "worktree_behind": False,
+            "unmigrated": False}
+
+
+def _target_branch_source(ctx: AppContext, work_id: str) -> dict[str, Any] | None:
+    if ctx.state_mode != "branch":
+        return None
+    found = ctx.state_store.read_work_item_files(work_id)
+    if found is None:
+        return None
+    directory, overlay = found
+    # Do not read worktree artifacts or other refs for a malformed directory-to-ID match.
+    try:
+        status, _ = parse_front_matter(overlay.get("status.md", ""))
+    except FrontMatterError:
+        return None
+    if status.get("id") != work_id:
+        return None
+    return _canonical_state_record(
+        ctx, directory, overlay, set(list_local_branches(ctx.repo_root)),
+        lambda branch: list_tree_files(ctx.repo_root, branch, f"docs/work/{directory}"),
+    )
+
+
 def _collect_latest_sources(ctx: AppContext) -> list[dict[str, Any]]:
     """收集工作项权威状态：
     - branch 模式：从独立状态分支单次批量读取全部 status/gates/ledger（零分支漂移），业务制品按工作树 -> 工作分支 -> base_branch 回退读取；
@@ -426,7 +478,6 @@ def _collect_latest_sources(ctx: AppContext) -> list[dict[str, Any]]:
                 by_dir.setdefault(parts[1], {})[parts[2]] = txt
 
         local_branches = set(list_local_branches(ctx.repo_root))
-        base_branch = str(ctx.team.get("git", {}).get("base_branch", "main")).strip()
         branch_files_cache: dict[str, list[str]] = {}
 
         def _get_branch_files(br: str) -> list[str]:
@@ -436,53 +487,11 @@ def _collect_latest_sources(ctx: AppContext) -> list[dict[str, Any]]:
 
         out: list[dict[str, Any]] = []
         seen_state_ids: set[str] = set()
-        for dir_name in sorted(by_dir.keys()):
-            overlay = by_dir[dir_name]
-            raw_st = overlay.get("status.md")
-            if raw_st is None:
-                continue
-            try:
-                sdata, body = parse_front_matter(raw_st)
-            except FrontMatterError:
-                continue
-            wid = str(sdata.get("id", "")).strip()
-            if not wid:
-                continue
-            seen_state_ids.add(wid)
-
-            wdir = ctx.find_work_dir_optional(wid)
-            art_source = "worktree" if wdir is not None else ""
-            bfiles: list[str] = []
-            if wdir is None:
-                wi_br = str(sdata.get("branch", "")).strip()
-                if wi_br and wi_br in local_branches:
-                    art_source = wi_br
-                    bfiles = _get_branch_files(wi_br)
-                elif base_branch and base_branch in local_branches:
-                    art_source = base_branch
-                    bfiles = _get_branch_files(base_branch)
-
-            src = _WorkItemSource(
-                ctx.repo_root,
-                art_source,
-                f"docs/work/{dir_name}",
-                work_dir=wdir,
-                branch_files=bfiles,
-                state_overlay=overlay,
-            )
-            out.append({
-                "id": wid,
-                "dir_name": dir_name,
-                "data": sdata,
-                "body": body,
-                "source_obj": src,
-                "source": ctx.state_branch,
-                "updated": str(sdata.get("updated", "")).strip(),
-                "in_worktree": wdir is not None,
-                "can_mutate": True,
-                "worktree_behind": False,
-                "unmigrated": False,
-            })
+        for dir_name in sorted(by_dir):
+            item = _canonical_state_record(ctx, dir_name, by_dir[dir_name], local_branches, _get_branch_files)
+            if item is not None:
+                seen_state_ids.add(item["id"])
+                out.append(item)
 
         # 兜底发现：若工作区或其他本地分支存在尚未迁入 agent-team/state 的新工作项，避免静默遗漏
         fallback_best: dict[str, dict[str, Any]] = {}
@@ -1113,13 +1122,16 @@ def _build_rich_item(
         "tier": wi_tier,
         "priority": priority,
         "state": state,
-        "state_label": _STATE_LABELS.get(state, state),
+        "state_label": "待核实结项" if state == "closeout_unverified" else _STATE_LABELS.get(state, state),
         "bucket": _classify_bucket(state),
         "holder": holder,
         "branch": str(d.get("branch", "")) or rec["source"],
         "source": rec["source"],
         "in_worktree": rec["in_worktree"],
         "can_mutate": rec["can_mutate"],
+        "formal_state": rec.get("formal_state"),
+        "delivery_receipt": rec.get("delivery_receipt"),
+        "delivery_result": rec.get("delivery_result"),
         "worktree_behind": bool(rec.get("worktree_behind", False)),
         "unmigrated": bool(rec.get("unmigrated", False)),
         "has_ui": has_ui,
@@ -1312,7 +1324,8 @@ def _build_roles_overview(ctx: AppContext, items: list[dict[str, Any]]) -> list[
     return roles_out
 
 
-def build_board_snapshot(ctx: AppContext, include_checks: bool = True) -> dict[str, Any]:
+def build_board_snapshot(ctx: AppContext, include_checks: bool = True, *,
+                         receiver_closed: dict[str, Any] | None = None) -> dict[str, Any]:
     """构建完整 5 模块看板快照（同时兼容原有 agentteam board --json 顶层字段）。"""
     now_dt = datetime.now().astimezone()
     generated_at = now_iso()
@@ -1329,6 +1342,9 @@ def build_board_snapshot(ctx: AppContext, include_checks: bool = True) -> dict[s
     max_handoff = int(budget_cfg.get("max_handoff_rounds", common.get("max_handoff_rounds", 2)))
 
     raw_recs = _collect_latest_sources(ctx)
+    if receiver_closed is not None:
+        from .board_index import apply_receiver_rows
+        raw_recs = apply_receiver_rows(raw_recs, receiver_closed, ctx)
     items = [_build_rich_item(ctx, r, now_dt, include_checks=include_checks) for r in raw_recs]
 
     # 按状态分组（兼容原 cmd_board）
@@ -1471,8 +1487,10 @@ def build_board_snapshot(ctx: AppContext, include_checks: bool = True) -> dict[s
 def build_item_detail(ctx: AppContext, work_id: str) -> dict[str, Any] | None:
     """返回单个工作项的深度详情（含实时 check 与 validate 结果）。"""
     now_dt = datetime.now().astimezone()
-    recs = _collect_latest_sources(ctx)
-    target = next((r for r in recs if r["id"] == work_id), None)
+    target = _target_branch_source(ctx, work_id)
+    if target is None:
+        recs = _collect_latest_sources(ctx)
+        target = next((r for r in recs if r["id"] == work_id), None)
     if target is None:
         return None
     item = _build_rich_item(ctx, target, now_dt, include_checks=True)
